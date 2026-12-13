@@ -74,6 +74,60 @@ private func testSamplingFailureIsNotZeroLoad() throws {
     print("PASS sampling failure: result=\(String(describing: result))")
 }
 
+private func testSmoothTransitions() throws {
+    let t0 = Date(timeIntervalSince1970: 3_000)
+
+    // 1. Frontal stretch inserts sit_turn -> sit_side before stretch
+    let stretchEngine = PuppyStateEngine(now: t0)
+    stretchEngine.triggerStretch(now: t0)
+    let stretchFrames = (0..<7).map { _ in stretchEngine.nextStep(now: t0).sprite }
+    try check(stretchFrames == ["sit_turn", "sit_side", "stretch", "sit_side", "sit_turn", "sit_happy", "sit_idle"],
+              "frontal stretch sequence unexpected: \(stretchFrames)")
+
+    // 2. sit -> run includes sit_side -> pounce_crouch, then run -> sit decelerates through walk
+    let cpuEngine = PuppyStateEngine(now: t0)
+    _ = cpuEngine.updateCPU(0.9, now: t0) // smoothedCPU = 0.495 >= 0.36 -> running
+    let sitToRun = (0..<4).map { _ in cpuEngine.nextStep(now: t0).sprite }
+    try check(sitToRun == ["sit_turn", "sit_side", "pounce_crouch", "run_1"],
+              "sit->run sequence unexpected: \(sitToRun)")
+    _ = cpuEngine.updateCPU(0.0, now: t0) // 0.22275 -> walking
+    _ = cpuEngine.updateCPU(0.0, now: t0) // 0.1002
+    _ = cpuEngine.updateCPU(0.0, now: t0) // 0.0451 < 0.09 -> sitting
+    let runToSit = (0..<5).map { _ in cpuEngine.nextStep(now: t0).sprite }
+    try check(runToSit.prefix(2).allSatisfy { $0.hasPrefix("walk_") } && Array(runToSit.suffix(3)) == ["sit_side", "sit_turn", "sit_idle"],
+              "run->sit deceleration unexpected: \(runToSit)")
+
+    // 3. walk <-> run preserves stride index
+    let strideEngine = PuppyStateEngine(mode: .walk, now: t0)
+    let w1 = strideEngine.nextStep(now: t0).sprite
+    let w2 = strideEngine.nextStep(now: t0).sprite
+    strideEngine.setMode(.alwaysRun, now: t0)
+    let pounce = strideEngine.nextStep(now: t0).sprite
+    let rNext = strideEngine.nextStep(now: t0).sprite
+    strideEngine.setMode(.walk, now: t0)
+    let wNext = strideEngine.nextStep(now: t0).sprite
+    try check([w1, w2, pounce, rNext, wNext] == ["walk_1", "walk_2_up", "pounce_crouch", "run_3", "walk_6"],
+              "stride continuity unexpected: \([w1, w2, pounce, rNext, wNext])")
+
+    // 4. Wake from sleep plays sleep_crouch first, and interrupted sleep entry avoids stretch
+    let sleepEngine = PuppyStateEngine(now: t0)
+    let yawn = sleepEngine.nextStep(now: t0.addingTimeInterval(23)).sprite
+    try check(yawn == "sit_yawn", "expected sleep entry yawn, got \(yawn)")
+    _ = sleepEngine.updateCPU(0.9, now: t0.addingTimeInterval(24))
+    let interrupted = (0..<3).map { _ in sleepEngine.nextStep(now: t0.addingTimeInterval(24)).sprite }
+    try check(interrupted == ["sit_turn", "sit_side", "pounce_crouch"],
+              "interrupted sleep entry cut unexpectedly: \(interrupted)")
+
+    let napEngine = PuppyStateEngine(mode: .nap, now: t0)
+    let napFrame = napEngine.nextStep(now: t0).sprite
+    napEngine.setMode(.cozySit, now: t0)
+    let wakeFrames = (0..<5).map { _ in napEngine.nextStep(now: t0).sprite }
+    try check(napFrame == "nap_2" && wakeFrames == ["sleep_crouch", "stretch", "sit_side", "sit_turn", "sit_idle"],
+              "nap wake sequence unexpected: \(napFrame) -> \(wakeFrames)")
+
+    print("PASS smooth transitions")
+}
+
 @main
 private enum RunTests {
     static func main() {
@@ -81,14 +135,15 @@ private enum RunTests {
             ("idle timeout after pet/stretch", testIdleTimeoutAfterInteraction),
             ("CPU change during interaction", testCPUChangeDoesNotInterruptInteraction),
             ("CPU tick rollback", testTickRollbackDoesNotReportFullLoad),
-            ("CPU sampling failure", testSamplingFailureIsNotZeroLoad)
+            ("CPU sampling failure", testSamplingFailureIsNotZeroLoad),
+            ("smooth phase and mode transitions", testSmoothTransitions)
         ]
         do {
             for (name, test) in tests {
                 try test()
                 print("PASS test: \(name)")
             }
-            print("All 4 tests passed")
+            print("All \(tests.count) tests passed")
         } catch {
             fputs("FAIL: \(error)\n", stderr)
             exit(1)
