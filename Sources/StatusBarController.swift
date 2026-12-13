@@ -1,0 +1,157 @@
+import AppKit
+
+@MainActor
+final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
+    private let statusItem: NSStatusItem
+    private let cpuMonitor = CpuMonitor()
+    private let prefs = PuppyPreferencesStore()
+    private let engine: PuppyStateEngine
+    private lazy var menuBuilder = PuppyMenuBuilder(actions: self)
+
+    private var cpuTimer: Timer?
+    private var animTimer: Timer?
+    private var lastWakeStretchAt: Date = .distantPast
+
+    override init() {
+        self.engine = PuppyStateEngine(mode: prefs.mode)
+        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        super.init()
+
+        configureStatusButton()
+        configureWakeObserver()
+        _ = cpuMonitor.sampleUsage()
+        startCpuTimer()
+        advanceAndSchedule()
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menuBuilder.populate(menu, statusText: engine.statusDescription(), prefs: prefs)
+    }
+
+    // MARK: - PuppyMenuActions
+
+    func handlePetPuppy() {
+        engine.triggerPet()
+        advanceAndSchedule()
+    }
+
+    func handleStretchPuppy() {
+        engine.triggerStretch()
+        advanceAndSchedule()
+    }
+
+    func handleSelectMode(_ mode: PuppyMode) {
+        prefs.mode = mode
+        engine.setMode(mode)
+        advanceAndSchedule()
+    }
+
+    func handleSelectIconSize(_ size: PuppyIconSize) {
+        prefs.iconSize = size
+        renderCurrentFrame()
+    }
+
+    func handleToggleShowCPU() {
+        prefs.showCPUText.toggle()
+        renderCurrentFrame()
+    }
+
+    func handleToggleMonochrome() {
+        prefs.isMonochrome.toggle()
+        renderCurrentFrame()
+    }
+
+    func handleToggleLaunchAtLogin() {
+        LaunchAtLogin.toggle()
+    }
+
+    func handleQuitApp() {
+        NSApp.terminate(nil)
+    }
+
+    // MARK: - Private Coordination
+
+    private func configureStatusButton() {
+        if let button = statusItem.button {
+            button.imagePosition = .imageLeading
+            button.imageScaling = .scaleNone
+            button.toolTip = "Puppy"
+        }
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+    }
+
+    private func configureWakeObserver() {
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(onWorkspaceWake), name: NSWorkspace.didWakeNotification, object: nil)
+        center.addObserver(self, selector: #selector(onWorkspaceWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
+    }
+
+    @objc private func onWorkspaceWake() {
+        let now = Date()
+        guard now.timeIntervalSince(lastWakeStretchAt) > 3.0 else { return }
+        lastWakeStretchAt = now
+        engine.triggerStretch(now: now)
+        advanceAndSchedule()
+    }
+
+    private func startCpuTimer() {
+        let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.sampleCpuTick()
+            }
+        }
+        cpuTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func sampleCpuTick() {
+        guard let raw = cpuMonitor.sampleUsage() else { return }
+        if engine.updateCPU(raw) {
+            advanceAndSchedule()
+        } else if prefs.showCPUText {
+            renderCurrentFrame()
+        }
+    }
+
+    private func advanceAndSchedule() {
+        animTimer?.invalidate()
+        let step = engine.nextStep()
+        renderCurrentFrame()
+
+        let timer = Timer(timeInterval: step.duration, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                self?.advanceAndSchedule()
+            }
+        }
+        animTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func renderCurrentFrame() {
+        guard let button = statusItem.button else { return }
+        button.image = MenuSpriteCache.shared.sprite(
+            engine.currentSpriteName,
+            monochrome: prefs.isMonochrome,
+            size: prefs.iconSize
+        )
+        applyCpuTitle(to: button)
+        button.invalidateIntrinsicContentSize()
+    }
+
+    private func applyCpuTitle(to button: NSStatusBarButton) {
+        if prefs.showCPUText {
+            let pct = Int((engine.smoothedCPU * 100).rounded())
+            // Pad single digits with figure space (U+2007) so 0%–99% keeps identical width and never shifts Puppy.
+            let text = pct < 10 ? " \u{2007}\(pct)%" : " \(pct)%"
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+            ]
+            button.attributedTitle = NSAttributedString(string: text, attributes: attrs)
+        } else {
+            button.attributedTitle = NSAttributedString(string: "")
+            button.title = ""
+        }
+    }
+}
