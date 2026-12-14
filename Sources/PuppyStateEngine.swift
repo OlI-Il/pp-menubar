@@ -142,7 +142,9 @@ final class PuppyStateEngine {
             break
         }
         steps.append(contentsOf: [
-            AnimStep(sprite: "stretch", duration: 1.05),
+            AnimStep(sprite: "stretch_1", duration: 0.20),
+            AnimStep(sprite: "stretch_2", duration: 0.55),
+            AnimStep(sprite: "stretch_3", duration: 0.25),
             AnimStep(sprite: "sit_side", duration: 0.16),
             AnimStep(sprite: "sit_turn", duration: 0.16),
             AnimStep(sprite: "sit_happy", duration: 0.45),
@@ -243,7 +245,7 @@ final class PuppyStateEngine {
             return .sleepCrouch
         case let name where name.hasPrefix("nap_"):
             return .sleeping
-        case "stretch":
+        case let name where name == "stretch" || name.hasPrefix("stretch_"):
             return .stretching
         case let name where name.hasPrefix("walk_"):
             return .walking
@@ -283,10 +285,16 @@ final class PuppyStateEngine {
             case .sleeping:
                 return [
                     AnimStep(sprite: "sleep_crouch", duration: 0.32),
-                    AnimStep(sprite: "stretch", duration: 0.75)
+                    AnimStep(sprite: "stretch_1", duration: 0.18),
+                    AnimStep(sprite: "stretch_2", duration: 0.38),
+                    AnimStep(sprite: "stretch_3", duration: 0.19)
                 ]
             case .sleepCrouch:
-                return [AnimStep(sprite: "stretch", duration: 0.75)]
+                return [
+                    AnimStep(sprite: "stretch_1", duration: 0.18),
+                    AnimStep(sprite: "stretch_2", duration: 0.38),
+                    AnimStep(sprite: "stretch_3", duration: 0.19)
+                ]
             case .frontSit:
                 return [
                     AnimStep(sprite: "sit_turn", duration: 0.14),
@@ -308,12 +316,16 @@ final class PuppyStateEngine {
             case .sleeping:
                 return [
                     AnimStep(sprite: "sleep_crouch", duration: 0.30),
-                    AnimStep(sprite: "stretch", duration: 0.70),
+                    AnimStep(sprite: "stretch_1", duration: 0.16),
+                    AnimStep(sprite: "stretch_2", duration: 0.36),
+                    AnimStep(sprite: "stretch_3", duration: 0.18),
                     AnimStep(sprite: "pounce_crouch", duration: 0.15)
                 ]
             case .sleepCrouch:
                 return [
-                    AnimStep(sprite: "stretch", duration: 0.70),
+                    AnimStep(sprite: "stretch_1", duration: 0.16),
+                    AnimStep(sprite: "stretch_2", duration: 0.36),
+                    AnimStep(sprite: "stretch_3", duration: 0.18),
                     AnimStep(sprite: "pounce_crouch", duration: 0.15)
                 ]
             case .stretching:
@@ -346,12 +358,16 @@ final class PuppyStateEngine {
             switch posture {
             case .sleeping:
                 steps.append(AnimStep(sprite: "sleep_crouch", duration: 0.35))
-                steps.append(AnimStep(sprite: "stretch", duration: 0.85))
+                steps.append(AnimStep(sprite: "stretch_1", duration: 0.20))
+                steps.append(AnimStep(sprite: "stretch_2", duration: 0.43))
+                steps.append(AnimStep(sprite: "stretch_3", duration: 0.22))
                 steps.append(AnimStep(sprite: "sit_side", duration: 0.16))
                 steps.append(AnimStep(sprite: "sit_turn", duration: 0.16))
                 steps.append(AnimStep(sprite: "sit_idle", duration: 1.4))
             case .sleepCrouch:
-                steps.append(AnimStep(sprite: "stretch", duration: 0.85))
+                steps.append(AnimStep(sprite: "stretch_1", duration: 0.20))
+                steps.append(AnimStep(sprite: "stretch_2", duration: 0.43))
+                steps.append(AnimStep(sprite: "stretch_3", duration: 0.22))
                 steps.append(AnimStep(sprite: "sit_side", duration: 0.16))
                 steps.append(AnimStep(sprite: "sit_turn", duration: 0.16))
                 steps.append(AnimStep(sprite: "sit_idle", duration: 1.4))

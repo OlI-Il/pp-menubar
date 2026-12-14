@@ -80,8 +80,8 @@ private func testSmoothTransitions() throws {
     // 1. Frontal stretch inserts sit_turn -> sit_side before stretch
     let stretchEngine = PuppyStateEngine(now: t0)
     stretchEngine.triggerStretch(now: t0)
-    let stretchFrames = (0..<7).map { _ in stretchEngine.nextStep(now: t0).sprite }
-    try check(stretchFrames == ["sit_turn", "sit_side", "stretch", "sit_side", "sit_turn", "sit_happy", "sit_idle"],
+    let stretchFrames = (0..<9).map { _ in stretchEngine.nextStep(now: t0).sprite }
+    try check(stretchFrames == ["sit_turn", "sit_side", "stretch_1", "stretch_2", "stretch_3", "sit_side", "sit_turn", "sit_happy", "sit_idle"],
               "frontal stretch sequence unexpected: \(stretchFrames)")
 
     // 2. sit -> run includes sit_side -> sit_stand -> pounce_crouch, then run -> sit decelerates through walk -> sit_stand
@@ -123,8 +123,8 @@ private func testSmoothTransitions() throws {
     try check(napCycle == ["nap_2", "nap_3", "nap_4", "nap_1"],
               "nap 4-frame cycle unexpected: \(napCycle)")
     napEngine.setMode(.cozySit, now: t0)
-    let wakeFrames = (0..<5).map { _ in napEngine.nextStep(now: t0).sprite }
-    try check(wakeFrames == ["sleep_crouch", "stretch", "sit_side", "sit_turn", "sit_idle"],
+    let wakeFrames = (0..<7).map { _ in napEngine.nextStep(now: t0).sprite }
+    try check(wakeFrames == ["sleep_crouch", "stretch_1", "stretch_2", "stretch_3", "sit_side", "sit_turn", "sit_idle"],
               "nap wake sequence unexpected: \(wakeFrames)")
 
     print("PASS smooth transitions")

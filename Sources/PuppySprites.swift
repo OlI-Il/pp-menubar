@@ -20,7 +20,8 @@ final class MenuSpriteCache {
             "sit_idle", "sit_blink", "sit_happy", "sit_wag", "sit_tilt",
             "sit_yawn", "sit_turn", "sit_side", "sit_stand", "pounce_crouch",
             "groom_1", "groom_2", "groom_3", "groom_4",
-            "sleep_crouch", "nap_1", "nap_2", "nap_3", "nap_4", "stretch"
+            "sleep_crouch", "nap_1", "nap_2", "nap_3", "nap_4",
+            "stretch", "stretch_1", "stretch_2", "stretch_3"
         ]
         for name in spriteNames {
             baseImages[name] = loadBaseImage(resourceName: "\(name)@2x")
