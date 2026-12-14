@@ -16,9 +16,9 @@ final class MenuSpriteCache {
     private init() {
         let spriteNames = [
             "run_1", "run_2", "run_3", "run_4",
-            "walk_1", "walk_2", "walk_2_up", "walk_3", "walk_4", "walk_5", "walk_6",
+            "walk_1", "walk_2", "walk_3", "walk_4", "walk_5", "walk_6",
             "sit_idle", "sit_blink", "sit_happy", "sit_wag", "sit_tilt",
-            "sit_yawn", "sit_turn", "sit_side", "pounce_crouch",
+            "sit_yawn", "sit_turn", "sit_side", "sit_stand", "pounce_crouch",
             "groom_lick", "groom_wash",
             "sleep_crouch", "nap_1", "nap_2", "stretch"
         ]

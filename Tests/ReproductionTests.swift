@@ -84,20 +84,20 @@ private func testSmoothTransitions() throws {
     try check(stretchFrames == ["sit_turn", "sit_side", "stretch", "sit_side", "sit_turn", "sit_happy", "sit_idle"],
               "frontal stretch sequence unexpected: \(stretchFrames)")
 
-    // 2. sit -> run includes sit_side -> pounce_crouch, then run -> sit decelerates through walk
+    // 2. sit -> run includes sit_side -> sit_stand -> pounce_crouch, then run -> sit decelerates through walk -> sit_stand
     let cpuEngine = PuppyStateEngine(now: t0)
     _ = cpuEngine.updateCPU(0.9, now: t0) // smoothedCPU = 0.495 >= 0.36 -> running
-    let sitToRun = (0..<4).map { _ in cpuEngine.nextStep(now: t0).sprite }
-    try check(sitToRun == ["sit_turn", "sit_side", "pounce_crouch", "run_1"],
+    let sitToRun = (0..<8).map { _ in cpuEngine.nextStep(now: t0).sprite }
+    try check(sitToRun == ["sit_turn", "sit_side", "sit_stand", "pounce_crouch", "run_1", "run_4", "run_2", "run_3"],
               "sit->run sequence unexpected: \(sitToRun)")
     _ = cpuEngine.updateCPU(0.0, now: t0) // 0.22275 -> walking
     _ = cpuEngine.updateCPU(0.0, now: t0) // 0.1002
     _ = cpuEngine.updateCPU(0.0, now: t0) // 0.0451 < 0.09 -> sitting
-    let runToSit = (0..<5).map { _ in cpuEngine.nextStep(now: t0).sprite }
-    try check(runToSit.prefix(2).allSatisfy { $0.hasPrefix("walk_") } && Array(runToSit.suffix(3)) == ["sit_side", "sit_turn", "sit_idle"],
+    let runToSit = (0..<6).map { _ in cpuEngine.nextStep(now: t0).sprite }
+    try check(runToSit.prefix(2).allSatisfy { $0.hasPrefix("walk_") } && Array(runToSit.suffix(4)) == ["sit_stand", "sit_side", "sit_turn", "sit_idle"],
               "run->sit deceleration unexpected: \(runToSit)")
 
-    // 3. walk <-> run preserves stride index
+    // 3. walk <-> run preserves stride index across 6-frame walk and 4-frame run
     let strideEngine = PuppyStateEngine(mode: .walk, now: t0)
     let w1 = strideEngine.nextStep(now: t0).sprite
     let w2 = strideEngine.nextStep(now: t0).sprite
@@ -106,7 +106,7 @@ private func testSmoothTransitions() throws {
     let rNext = strideEngine.nextStep(now: t0).sprite
     strideEngine.setMode(.walk, now: t0)
     let wNext = strideEngine.nextStep(now: t0).sprite
-    try check([w1, w2, pounce, rNext, wNext] == ["walk_1", "walk_2_up", "pounce_crouch", "run_3", "walk_6"],
+    try check([w1, w2, pounce, rNext, wNext] == ["walk_1", "walk_2", "pounce_crouch", "run_2", "walk_4"],
               "stride continuity unexpected: \([w1, w2, pounce, rNext, wNext])")
 
     // 4. Wake from sleep plays sleep_crouch first, and interrupted sleep entry avoids stretch
@@ -114,8 +114,8 @@ private func testSmoothTransitions() throws {
     let yawn = sleepEngine.nextStep(now: t0.addingTimeInterval(23)).sprite
     try check(yawn == "sit_yawn", "expected sleep entry yawn, got \(yawn)")
     _ = sleepEngine.updateCPU(0.9, now: t0.addingTimeInterval(24))
-    let interrupted = (0..<3).map { _ in sleepEngine.nextStep(now: t0.addingTimeInterval(24)).sprite }
-    try check(interrupted == ["sit_turn", "sit_side", "pounce_crouch"],
+    let interrupted = (0..<4).map { _ in sleepEngine.nextStep(now: t0.addingTimeInterval(24)).sprite }
+    try check(interrupted == ["sit_turn", "sit_side", "sit_stand", "pounce_crouch"],
               "interrupted sleep entry cut unexpectedly: \(interrupted)")
 
     let napEngine = PuppyStateEngine(mode: .nap, now: t0)
