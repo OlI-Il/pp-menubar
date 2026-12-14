@@ -88,9 +88,11 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
         center.addObserver(self, selector: #selector(onWorkspaceWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
     }
 
+    private let wakeStretchCooldownSeconds: TimeInterval = 3.0
+
     @objc private func onWorkspaceWake() {
         let now = Date()
-        guard now.timeIntervalSince(lastWakeStretchAt) > 3.0 else { return }
+        guard now.timeIntervalSince(lastWakeStretchAt) > wakeStretchCooldownSeconds else { return }
         lastWakeStretchAt = now
         engine.triggerStretch(now: now)
         advanceAndSchedule()
@@ -107,8 +109,8 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     }
 
     private func sampleCpuTick() {
-        guard let raw = cpuMonitor.sampleUsage() else { return }
-        if engine.updateCPU(raw) {
+        guard let cpuUsage = cpuMonitor.sampleUsage() else { return }
+        if engine.updateCPU(cpuUsage) {
             advanceAndSchedule()
         } else if prefs.showCPUText {
             renderCurrentFrame()
@@ -142,9 +144,9 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
 
     private func applyCpuTitle(to button: NSStatusBarButton) {
         if prefs.showCPUText {
-            let pct = Int((engine.smoothedCPU * 100).rounded())
+            let cpuPercent = Int((engine.smoothedCPU * 100).rounded())
             // Pad single digits with figure space (U+2007) so 0%–99% keeps identical width and never shifts Puppy.
-            let text = pct < 10 ? " \u{2007}\(pct)%" : " \(pct)%"
+            let text = cpuPercent < 10 ? " \u{2007}\(cpuPercent)%" : " \(cpuPercent)%"
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
             ]

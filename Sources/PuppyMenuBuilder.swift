@@ -94,14 +94,14 @@ final class PuppyMenuBuilder: NSObject {
     @objc private func onQuit() { actions?.handleQuitApp() }
 
     @objc private func onSelectMode(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-              let mode = PuppyMode(rawValue: raw) else { return }
+        guard let rawValue = sender.representedObject as? String,
+              let mode = PuppyMode(rawValue: rawValue) else { return }
         actions?.handleSelectMode(mode)
     }
 
     @objc private func onSelectSize(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-              let size = PuppyIconSize(rawValue: raw) else { return }
+        guard let rawValue = sender.representedObject as? String,
+              let size = PuppyIconSize(rawValue: rawValue) else { return }
         actions?.handleSelectIconSize(size)
     }
 }

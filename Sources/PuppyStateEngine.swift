@@ -27,6 +27,11 @@ final class PuppyStateEngine {
         static let exitRunCPU = 0.28
     }
 
+    private enum Smoothing {
+        static let previousWeight = 0.45
+        static let sampleWeight = 0.55
+    }
+
     private enum Posture {
         case frontSit
         case turnSit
@@ -46,6 +51,7 @@ final class PuppyStateEngine {
 
     private static let walkFrames = ["walk_1", "walk_2", "walk_3", "walk_4", "walk_5", "walk_6"]
     private static let runFrames = ["run_1", "run_4", "run_2", "run_3"]
+    private static let napFrames = ["nap_1", "nap_2", "nap_3", "nap_4"]
 
     private(set) var mode: PuppyMode
     private(set) var autoPhase: AutoPhase = .sitting
@@ -155,7 +161,7 @@ final class PuppyStateEngine {
 
     /// Updates smoothed CPU load and returns true if Puppy immediately transitioned phase.
     func updateCPU(_ rawSample: Double, now: Date = Date()) -> Bool {
-        smoothedCPU = smoothedCPU * 0.45 + rawSample * 0.55
+        smoothedCPU = smoothedCPU * Smoothing.previousWeight + rawSample * Smoothing.sampleWeight
         guard mode == .autoCPU, !isInteractionActive else { return false }
 
         let desired = resolvedAutoPhase()
@@ -181,18 +187,18 @@ final class PuppyStateEngine {
     }
 
     func statusDescription() -> String {
-        let pct = Int((smoothedCPU * 100).rounded())
+        let cpuPercent = Int((smoothedCPU * 100).rounded())
         switch mode {
         case .autoCPU:
-            return "\(autoPhaseDescription) · CPU \(pct)%"
+            return "\(autoPhaseDescription) · CPU \(cpuPercent)%"
         case .walk:
-            return "Puppy 正在悠闲慢步 · CPU \(pct)%"
+            return "Puppy 正在悠闲慢步 · CPU \(cpuPercent)%"
         case .alwaysRun:
-            return "Puppy 正在快乐小跑 · CPU \(pct)%"
+            return "Puppy 正在快乐小跑 · CPU \(cpuPercent)%"
         case .cozySit:
-            return "Puppy 正坐着卖萌 · CPU \(pct)%"
+            return "Puppy 正坐着卖萌 · CPU \(cpuPercent)%"
         case .nap:
-            return "Puppy 正在安心打盹 · CPU \(pct)%"
+            return "Puppy 正在安心打盹 · CPU \(cpuPercent)%"
         }
     }
 
@@ -280,168 +286,160 @@ final class PuppyStateEngine {
 
     private func transitionSteps(from posture: Posture, to desired: AutoPhase) -> [AnimStep] {
         switch desired {
-        case .walking:
-            switch posture {
-            case .sleeping:
-                return [
-                    AnimStep(sprite: "sleep_crouch", duration: 0.32),
-                    AnimStep(sprite: "stretch_1", duration: 0.18),
-                    AnimStep(sprite: "stretch_2", duration: 0.38),
-                    AnimStep(sprite: "stretch_3", duration: 0.19)
-                ]
-            case .sleepCrouch:
-                return [
-                    AnimStep(sprite: "stretch_1", duration: 0.18),
-                    AnimStep(sprite: "stretch_2", duration: 0.38),
-                    AnimStep(sprite: "stretch_3", duration: 0.19)
-                ]
-            case .frontSit:
-                return [
-                    AnimStep(sprite: "sit_turn", duration: 0.14),
-                    AnimStep(sprite: "sit_side", duration: 0.14),
-                    AnimStep(sprite: "sit_stand", duration: 0.12)
-                ]
-            case .turnSit:
-                return [
-                    AnimStep(sprite: "sit_side", duration: 0.14),
-                    AnimStep(sprite: "sit_stand", duration: 0.12)
-                ]
-            case .sideSit:
-                return [AnimStep(sprite: "sit_stand", duration: 0.12)]
-            case .sitStand, .stretching, .walking, .running, .pounceCrouch:
-                return []
-            }
-        case .running:
-            switch posture {
-            case .sleeping:
-                return [
-                    AnimStep(sprite: "sleep_crouch", duration: 0.30),
-                    AnimStep(sprite: "stretch_1", duration: 0.16),
-                    AnimStep(sprite: "stretch_2", duration: 0.36),
-                    AnimStep(sprite: "stretch_3", duration: 0.18),
-                    AnimStep(sprite: "pounce_crouch", duration: 0.15)
-                ]
-            case .sleepCrouch:
-                return [
-                    AnimStep(sprite: "stretch_1", duration: 0.16),
-                    AnimStep(sprite: "stretch_2", duration: 0.36),
-                    AnimStep(sprite: "stretch_3", duration: 0.18),
-                    AnimStep(sprite: "pounce_crouch", duration: 0.15)
-                ]
-            case .stretching:
-                return [AnimStep(sprite: "pounce_crouch", duration: 0.15)]
-            case .frontSit:
-                return [
-                    AnimStep(sprite: "sit_turn", duration: 0.11),
-                    AnimStep(sprite: "sit_side", duration: 0.11),
-                    AnimStep(sprite: "sit_stand", duration: 0.10),
-                    AnimStep(sprite: "pounce_crouch", duration: 0.14)
-                ]
-            case .turnSit:
-                return [
-                    AnimStep(sprite: "sit_side", duration: 0.11),
-                    AnimStep(sprite: "sit_stand", duration: 0.10),
-                    AnimStep(sprite: "pounce_crouch", duration: 0.14)
-                ]
-            case .sideSit:
-                return [
-                    AnimStep(sprite: "sit_stand", duration: 0.10),
-                    AnimStep(sprite: "pounce_crouch", duration: 0.14)
-                ]
-            case .sitStand, .walking:
-                return [AnimStep(sprite: "pounce_crouch", duration: 0.12)]
-            case .running, .pounceCrouch:
-                return []
-            }
-        case .sitting:
-            var steps: [AnimStep] = []
-            switch posture {
-            case .sleeping:
-                steps.append(AnimStep(sprite: "sleep_crouch", duration: 0.35))
-                steps.append(AnimStep(sprite: "stretch_1", duration: 0.20))
-                steps.append(AnimStep(sprite: "stretch_2", duration: 0.43))
-                steps.append(AnimStep(sprite: "stretch_3", duration: 0.22))
-                steps.append(AnimStep(sprite: "sit_side", duration: 0.16))
-                steps.append(AnimStep(sprite: "sit_turn", duration: 0.16))
-                steps.append(AnimStep(sprite: "sit_idle", duration: 1.4))
-            case .sleepCrouch:
-                steps.append(AnimStep(sprite: "stretch_1", duration: 0.20))
-                steps.append(AnimStep(sprite: "stretch_2", duration: 0.43))
-                steps.append(AnimStep(sprite: "stretch_3", duration: 0.22))
-                steps.append(AnimStep(sprite: "sit_side", duration: 0.16))
-                steps.append(AnimStep(sprite: "sit_turn", duration: 0.16))
-                steps.append(AnimStep(sprite: "sit_idle", duration: 1.4))
-            case .stretching:
-                steps.append(AnimStep(sprite: "sit_side", duration: 0.16))
-                steps.append(AnimStep(sprite: "sit_turn", duration: 0.16))
-                steps.append(AnimStep(sprite: "sit_idle", duration: 1.4))
-            case .walking, .pounceCrouch:
-                steps.append(AnimStep(sprite: "sit_stand", duration: 0.12))
-                steps.append(AnimStep(sprite: "sit_side", duration: 0.16))
-                steps.append(AnimStep(sprite: "sit_turn", duration: 0.16))
-                steps.append(AnimStep(sprite: "sit_idle", duration: 1.4))
-            case .running:
-                steps.append(nextStrideStep(frames: Self.walkFrames, duration: 0.13))
-                steps.append(nextStrideStep(frames: Self.walkFrames, duration: 0.17))
-                steps.append(AnimStep(sprite: "sit_stand", duration: 0.12))
-                steps.append(AnimStep(sprite: "sit_side", duration: 0.16))
-                steps.append(AnimStep(sprite: "sit_turn", duration: 0.16))
-                steps.append(AnimStep(sprite: "sit_idle", duration: 1.4))
-            case .sitStand:
-                steps.append(AnimStep(sprite: "sit_side", duration: 0.16))
-                steps.append(AnimStep(sprite: "sit_turn", duration: 0.16))
-                steps.append(AnimStep(sprite: "sit_idle", duration: 1.4))
-            case .sideSit:
-                steps.append(AnimStep(sprite: "sit_turn", duration: 0.16))
-                steps.append(AnimStep(sprite: "sit_idle", duration: 1.4))
-            case .turnSit:
-                steps.append(AnimStep(sprite: "sit_idle", duration: 1.4))
-            case .frontSit:
-                if currentSpriteName != "sit_idle" {
-                    steps.append(AnimStep(sprite: "sit_idle", duration: 1.4))
-                }
-            }
-            return steps
+        case .walking: return stepsToWalk(from: posture)
+        case .running: return stepsToRun(from: posture)
+        case .sitting: return stepsToSit(from: posture)
+        case .sleeping: return stepsToSleep(from: posture)
+        }
+    }
+
+    private func stepsToWalk(from posture: Posture) -> [AnimStep] {
+        switch posture {
         case .sleeping:
-            switch posture {
-            case .frontSit:
-                return [
-                    AnimStep(sprite: "sit_yawn", duration: 0.65),
-                    AnimStep(sprite: "sit_turn", duration: 0.18),
-                    AnimStep(sprite: "sit_side", duration: 0.22),
-                    AnimStep(sprite: "sleep_crouch", duration: 0.55),
-                    AnimStep(sprite: "nap_1", duration: Timing.napBreathInterval)
-                ]
-            case .turnSit:
-                return [
-                    AnimStep(sprite: "sit_side", duration: 0.22),
-                    AnimStep(sprite: "sleep_crouch", duration: 0.55),
-                    AnimStep(sprite: "nap_1", duration: Timing.napBreathInterval)
-                ]
-            case .sideSit, .sitStand, .stretching:
-                return [
-                    AnimStep(sprite: "sleep_crouch", duration: 0.55),
-                    AnimStep(sprite: "nap_1", duration: Timing.napBreathInterval)
-                ]
-            case .walking, .pounceCrouch:
-                return [
-                    AnimStep(sprite: "sit_side", duration: 0.18),
-                    AnimStep(sprite: "sleep_crouch", duration: 0.55),
-                    AnimStep(sprite: "nap_1", duration: Timing.napBreathInterval)
-                ]
-            case .running:
-                return [
-                    nextStrideStep(frames: Self.walkFrames, duration: 0.14),
-                    nextStrideStep(frames: Self.walkFrames, duration: 0.19),
-                    AnimStep(sprite: "sit_side", duration: 0.18),
-                    AnimStep(sprite: "sleep_crouch", duration: 0.55),
-                    AnimStep(sprite: "nap_1", duration: Timing.napBreathInterval)
-                ]
-            case .sleepCrouch:
-                return [AnimStep(sprite: "nap_1", duration: Timing.napBreathInterval)]
-            case .sleeping:
-                return []
-            }
+            return [
+                AnimStep(sprite: "sleep_crouch", duration: 0.32),
+                AnimStep(sprite: "stretch_1", duration: 0.18),
+                AnimStep(sprite: "stretch_2", duration: 0.38),
+                AnimStep(sprite: "stretch_3", duration: 0.19)
+            ]
+        case .sleepCrouch:
+            return [
+                AnimStep(sprite: "stretch_1", duration: 0.18),
+                AnimStep(sprite: "stretch_2", duration: 0.38),
+                AnimStep(sprite: "stretch_3", duration: 0.19)
+            ]
+        case .frontSit:
+            return [
+                AnimStep(sprite: "sit_turn", duration: 0.14),
+                AnimStep(sprite: "sit_side", duration: 0.14),
+                AnimStep(sprite: "sit_stand", duration: 0.12)
+            ]
+        case .turnSit:
+            return [
+                AnimStep(sprite: "sit_side", duration: 0.14),
+                AnimStep(sprite: "sit_stand", duration: 0.12)
+            ]
+        case .sideSit:
+            return [AnimStep(sprite: "sit_stand", duration: 0.12)]
+        case .sitStand, .stretching, .walking, .running, .pounceCrouch:
+            return []
+        }
+    }
+
+    private func stepsToRun(from posture: Posture) -> [AnimStep] {
+        switch posture {
+        case .sleeping:
+            return [
+                AnimStep(sprite: "sleep_crouch", duration: 0.30),
+                AnimStep(sprite: "stretch_1", duration: 0.16),
+                AnimStep(sprite: "stretch_2", duration: 0.36),
+                AnimStep(sprite: "stretch_3", duration: 0.18),
+                AnimStep(sprite: "pounce_crouch", duration: 0.15)
+            ]
+        case .sleepCrouch:
+            return [
+                AnimStep(sprite: "stretch_1", duration: 0.16),
+                AnimStep(sprite: "stretch_2", duration: 0.36),
+                AnimStep(sprite: "stretch_3", duration: 0.18),
+                AnimStep(sprite: "pounce_crouch", duration: 0.15)
+            ]
+        case .stretching:
+            return [AnimStep(sprite: "pounce_crouch", duration: 0.15)]
+        case .frontSit:
+            return [
+                AnimStep(sprite: "sit_turn", duration: 0.11),
+                AnimStep(sprite: "sit_side", duration: 0.11),
+                AnimStep(sprite: "sit_stand", duration: 0.10),
+                AnimStep(sprite: "pounce_crouch", duration: 0.14)
+            ]
+        case .turnSit:
+            return [
+                AnimStep(sprite: "sit_side", duration: 0.11),
+                AnimStep(sprite: "sit_stand", duration: 0.10),
+                AnimStep(sprite: "pounce_crouch", duration: 0.14)
+            ]
+        case .sideSit:
+            return [
+                AnimStep(sprite: "sit_stand", duration: 0.10),
+                AnimStep(sprite: "pounce_crouch", duration: 0.14)
+            ]
+        case .sitStand, .walking:
+            return [AnimStep(sprite: "pounce_crouch", duration: 0.12)]
+        case .running, .pounceCrouch:
+            return []
+        }
+    }
+
+    private func stepsToSit(from posture: Posture) -> [AnimStep] {
+        let settleToFront = [
+            AnimStep(sprite: "sit_side", duration: 0.16),
+            AnimStep(sprite: "sit_turn", duration: 0.16),
+            AnimStep(sprite: "sit_idle", duration: 1.4)
+        ]
+        switch posture {
+        case .sleeping:
+            return [
+                AnimStep(sprite: "sleep_crouch", duration: 0.35),
+                AnimStep(sprite: "stretch_1", duration: 0.20),
+                AnimStep(sprite: "stretch_2", duration: 0.43),
+                AnimStep(sprite: "stretch_3", duration: 0.22)
+            ] + settleToFront
+        case .sleepCrouch:
+            return [
+                AnimStep(sprite: "stretch_1", duration: 0.20),
+                AnimStep(sprite: "stretch_2", duration: 0.43),
+                AnimStep(sprite: "stretch_3", duration: 0.22)
+            ] + settleToFront
+        case .stretching, .sitStand:
+            return settleToFront
+        case .walking, .pounceCrouch:
+            return [AnimStep(sprite: "sit_stand", duration: 0.12)] + settleToFront
+        case .running:
+            return [
+                nextStrideStep(frames: Self.walkFrames, duration: 0.13),
+                nextStrideStep(frames: Self.walkFrames, duration: 0.17),
+                AnimStep(sprite: "sit_stand", duration: 0.12)
+            ] + settleToFront
+        case .sideSit:
+            return [
+                AnimStep(sprite: "sit_turn", duration: 0.16),
+                AnimStep(sprite: "sit_idle", duration: 1.4)
+            ]
+        case .turnSit:
+            return [AnimStep(sprite: "sit_idle", duration: 1.4)]
+        case .frontSit:
+            return currentSpriteName == "sit_idle" ? [] : [AnimStep(sprite: "sit_idle", duration: 1.4)]
+        }
+    }
+
+    private func stepsToSleep(from posture: Posture) -> [AnimStep] {
+        let settleToNap = [
+            AnimStep(sprite: "sleep_crouch", duration: 0.55),
+            AnimStep(sprite: "nap_1", duration: Timing.napBreathInterval)
+        ]
+        switch posture {
+        case .frontSit:
+            return [
+                AnimStep(sprite: "sit_yawn", duration: 0.65),
+                AnimStep(sprite: "sit_turn", duration: 0.18),
+                AnimStep(sprite: "sit_side", duration: 0.22)
+            ] + settleToNap
+        case .turnSit:
+            return [AnimStep(sprite: "sit_side", duration: 0.22)] + settleToNap
+        case .sideSit, .sitStand, .stretching:
+            return settleToNap
+        case .walking, .pounceCrouch:
+            return [AnimStep(sprite: "sit_side", duration: 0.18)] + settleToNap
+        case .running:
+            return [
+                nextStrideStep(frames: Self.walkFrames, duration: 0.14),
+                nextStrideStep(frames: Self.walkFrames, duration: 0.19),
+                AnimStep(sprite: "sit_side", duration: 0.18)
+            ] + settleToNap
+        case .sleepCrouch:
+            return [AnimStep(sprite: "nap_1", duration: Timing.napBreathInterval)]
+        case .sleeping:
+            return []
         }
     }
 
@@ -481,8 +479,6 @@ final class PuppyStateEngine {
         return AnimStep(sprite: sprite, duration: duration)
     }
 
-    private static let napFrames = ["nap_1", "nap_2", "nap_3", "nap_4"]
-
     private func nextNapBreathStep() -> AnimStep {
         napBreathPhase = (napBreathPhase + 1) % Self.napFrames.count
         let sprite = Self.napFrames[napBreathPhase]
@@ -493,12 +489,8 @@ final class PuppyStateEngine {
         if now.timeIntervalSince(sleepBeganAt) >= sleepDurationTarget {
             autoPhase = .sitting
             idleBeganAt = now
-            var steps = transitionSteps(from: currentPosture(), to: .sitting)
-            if !steps.isEmpty {
-                let first = steps.removeFirst()
-                queuedSteps = steps
-                return first
-            }
+            let steps = transitionSteps(from: currentPosture(), to: .sitting)
+            return startSequence(steps) { nextNapBreathStep() }
         }
         return nextNapBreathStep()
     }
@@ -518,33 +510,43 @@ final class PuppyStateEngine {
         sleepBeganAt = now
         sleepDurationTarget = TimeInterval.random(in: Timing.sleepDurationRange)
         napBreathPhase = 0
-        var steps = transitionSteps(from: currentPosture(), to: .sleeping)
-        if !steps.isEmpty {
-            let first = steps.removeFirst()
-            queuedSteps = steps
-            return first
-        }
-        return nextNapBreathStep()
+        let steps = transitionSteps(from: currentPosture(), to: .sleeping)
+        return startSequence(steps) { nextNapBreathStep() }
+    }
+
+    private func startSequence(_ steps: [AnimStep], fallback: () -> AnimStep) -> AnimStep {
+        guard let first = steps.first else { return fallback() }
+        queuedSteps = Array(steps.dropFirst())
+        return first
     }
 
     private func pickRandomMicroAction() -> AnimStep {
-        let roll = Int.random(in: 0..<100)
+        let sequence = microActionSequence(for: Int.random(in: 0..<100))
+        return startSequence(sequence) { AnimStep(sprite: "sit_idle", duration: 2.0) }
+    }
+
+    private func microActionSequence(for roll: Int) -> [AnimStep] {
         switch roll {
         case 0..<26:
-            queuedSteps = [AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.6...3.0))]
-            return AnimStep(sprite: "sit_blink", duration: 0.14)
+            return [
+                AnimStep(sprite: "sit_blink", duration: 0.14),
+                AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.6...3.0))
+            ]
         case 26..<44:
-            queuedSteps = [
+            return [
+                AnimStep(sprite: "sit_wag", duration: 0.24),
                 AnimStep(sprite: "sit_idle", duration: 0.22),
                 AnimStep(sprite: "sit_wag", duration: 0.24),
                 AnimStep(sprite: "sit_idle", duration: 1.8)
             ]
-            return AnimStep(sprite: "sit_wag", duration: 0.24)
         case 44..<58:
-            queuedSteps = [AnimStep(sprite: "sit_idle", duration: 2.0)]
-            return AnimStep(sprite: "sit_tilt", duration: 1.25)
+            return [
+                AnimStep(sprite: "sit_tilt", duration: 1.25),
+                AnimStep(sprite: "sit_idle", duration: 2.0)
+            ]
         case 58..<72:
-            queuedSteps = [
+            return [
+                AnimStep(sprite: "groom_1", duration: 0.24),
                 AnimStep(sprite: "groom_2", duration: 0.34),
                 AnimStep(sprite: "groom_3", duration: 0.36),
                 AnimStep(sprite: "groom_4", duration: 0.34),
@@ -554,25 +556,27 @@ final class PuppyStateEngine {
                 AnimStep(sprite: "sit_happy", duration: 0.55),
                 AnimStep(sprite: "sit_idle", duration: 1.8)
             ]
-            return AnimStep(sprite: "groom_1", duration: 0.24)
         case 72..<82:
-            queuedSteps = [
+            return [
+                AnimStep(sprite: "sit_yawn", duration: 0.72),
                 AnimStep(sprite: "sit_happy", duration: 0.40),
                 AnimStep(sprite: "sit_idle", duration: 2.0)
             ]
-            return AnimStep(sprite: "sit_yawn", duration: 0.72)
         case 82..<90:
-            queuedSteps = [
+            return [
+                AnimStep(sprite: "sit_turn", duration: 0.22),
                 AnimStep(sprite: "sit_side", duration: 0.90),
                 AnimStep(sprite: "sit_turn", duration: 0.22),
                 AnimStep(sprite: "sit_idle", duration: 1.8)
             ]
-            return AnimStep(sprite: "sit_turn", duration: 0.22)
         case 90..<95:
-            queuedSteps = [AnimStep(sprite: "sit_idle", duration: 2.0)]
-            return AnimStep(sprite: "sit_happy", duration: 0.70)
+            return [
+                AnimStep(sprite: "sit_happy", duration: 0.70),
+                AnimStep(sprite: "sit_idle", duration: 2.0)
+            ]
         default:
-            queuedSteps = [
+            return [
+                AnimStep(sprite: "sit_turn", duration: 0.14),
                 AnimStep(sprite: "sit_side", duration: 0.14),
                 AnimStep(sprite: "sit_stand", duration: 0.12),
                 AnimStep(sprite: "walk_1", duration: 0.14),
@@ -586,7 +590,6 @@ final class PuppyStateEngine {
                 AnimStep(sprite: "sit_turn", duration: 0.16),
                 AnimStep(sprite: "sit_idle", duration: 2.0)
             ]
-            return AnimStep(sprite: "sit_turn", duration: 0.14)
         }
     }
 }
