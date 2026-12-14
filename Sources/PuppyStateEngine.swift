@@ -17,7 +17,7 @@ final class PuppyStateEngine {
     private enum Timing {
         static let idleToSleepSeconds: TimeInterval = 22.0
         static let sleepDurationRange: ClosedRange<TimeInterval> = 40.0...65.0
-        static let napBreathInterval: TimeInterval = 1.15
+        static let napBreathInterval: TimeInterval = 0.70
     }
 
     private enum Threshold {
@@ -241,7 +241,7 @@ final class PuppyStateEngine {
             return .pounceCrouch
         case "sleep_crouch":
             return .sleepCrouch
-        case "nap_1", "nap_2":
+        case let name where name.hasPrefix("nap_"):
             return .sleeping
         case "stretch":
             return .stretching
@@ -465,9 +465,11 @@ final class PuppyStateEngine {
         return AnimStep(sprite: sprite, duration: duration)
     }
 
+    private static let napFrames = ["nap_1", "nap_2", "nap_3", "nap_4"]
+
     private func nextNapBreathStep() -> AnimStep {
-        napBreathPhase = (napBreathPhase + 1) % 2
-        let sprite = (napBreathPhase == 0) ? "nap_1" : "nap_2"
+        napBreathPhase = (napBreathPhase + 1) % Self.napFrames.count
+        let sprite = Self.napFrames[napBreathPhase]
         return AnimStep(sprite: sprite, duration: Timing.napBreathInterval)
     }
 
@@ -527,13 +529,16 @@ final class PuppyStateEngine {
             return AnimStep(sprite: "sit_tilt", duration: 1.25)
         case 58..<72:
             queuedSteps = [
-                AnimStep(sprite: "groom_wash", duration: 0.42),
-                AnimStep(sprite: "groom_lick", duration: 0.38),
-                AnimStep(sprite: "groom_wash", duration: 0.45),
+                AnimStep(sprite: "groom_2", duration: 0.34),
+                AnimStep(sprite: "groom_3", duration: 0.36),
+                AnimStep(sprite: "groom_4", duration: 0.34),
+                AnimStep(sprite: "groom_3", duration: 0.36),
+                AnimStep(sprite: "groom_4", duration: 0.32),
+                AnimStep(sprite: "groom_1", duration: 0.22),
                 AnimStep(sprite: "sit_happy", duration: 0.55),
                 AnimStep(sprite: "sit_idle", duration: 1.8)
             ]
-            return AnimStep(sprite: "groom_lick", duration: 0.42)
+            return AnimStep(sprite: "groom_1", duration: 0.24)
         case 72..<82:
             queuedSteps = [
                 AnimStep(sprite: "sit_happy", duration: 0.40),

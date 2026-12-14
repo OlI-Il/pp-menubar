@@ -119,13 +119,33 @@ private func testSmoothTransitions() throws {
               "interrupted sleep entry cut unexpectedly: \(interrupted)")
 
     let napEngine = PuppyStateEngine(mode: .nap, now: t0)
-    let napFrame = napEngine.nextStep(now: t0).sprite
+    let napCycle = (0..<4).map { _ in napEngine.nextStep(now: t0).sprite }
+    try check(napCycle == ["nap_2", "nap_3", "nap_4", "nap_1"],
+              "nap 4-frame cycle unexpected: \(napCycle)")
     napEngine.setMode(.cozySit, now: t0)
     let wakeFrames = (0..<5).map { _ in napEngine.nextStep(now: t0).sprite }
-    try check(napFrame == "nap_2" && wakeFrames == ["sleep_crouch", "stretch", "sit_side", "sit_turn", "sit_idle"],
-              "nap wake sequence unexpected: \(napFrame) -> \(wakeFrames)")
+    try check(wakeFrames == ["sleep_crouch", "stretch", "sit_side", "sit_turn", "sit_idle"],
+              "nap wake sequence unexpected: \(wakeFrames)")
 
     print("PASS smooth transitions")
+}
+
+private func testGroomSequence() throws {
+    let t0 = Date(timeIntervalSince1970: 4_000)
+    let engine = PuppyStateEngine(mode: .cozySit, now: t0)
+    var sawGroom = false
+    for _ in 0..<400 {
+        let step = engine.nextStep(now: t0)
+        if step.sprite == "groom_1" {
+            let rest = (0..<8).map { _ in engine.nextStep(now: t0).sprite }
+            try check(rest == ["groom_2", "groom_3", "groom_4", "groom_3", "groom_4", "groom_1", "sit_happy", "sit_idle"],
+                      "groom 4-frame sequence unexpected: \(rest)")
+            sawGroom = true
+            break
+        }
+    }
+    try check(sawGroom, "groom_1 did not trigger within 400 cozySit steps")
+    print("PASS groom 4-frame sequence")
 }
 
 @main
@@ -136,7 +156,8 @@ private enum RunTests {
             ("CPU change during interaction", testCPUChangeDoesNotInterruptInteraction),
             ("CPU tick rollback", testTickRollbackDoesNotReportFullLoad),
             ("CPU sampling failure", testSamplingFailureIsNotZeroLoad),
-            ("smooth phase and mode transitions", testSmoothTransitions)
+            ("smooth phase and mode transitions", testSmoothTransitions),
+            ("groom 4-frame sequence", testGroomSequence)
         ]
         do {
             for (name, test) in tests {
