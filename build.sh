@@ -22,7 +22,7 @@ mkdir -p "$MACOS_DIR" "$RES_DIR/Sprites" "$MODULE_CACHE"
 
 cp "$ROOT_DIR/Resources/Info.plist" "$CONTENTS/Info.plist"
 cp "$ROOT_DIR/Resources/AppIcon.icns" "$RES_DIR/AppIcon.icns"
-cp "$ROOT_DIR/Resources/Sprites/"*.png "$RES_DIR/Sprites/"
+find "$ROOT_DIR/Resources/Sprites" -type f -name "*.png" -exec cp {} "$RES_DIR/Sprites/" \;
 
 CLANG_MODULE_CACHE_PATH="$MODULE_CACHE" "$SWIFTC" \
     -sdk "$SDK" \

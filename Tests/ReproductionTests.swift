@@ -112,7 +112,7 @@ private func testSmoothTransitions() throws {
     // 4. Wake from sleep plays sleep_crouch first, and interrupted sleep entry avoids stretch
     let sleepEngine = PuppyStateEngine(now: t0)
     let yawn = sleepEngine.nextStep(now: t0.addingTimeInterval(23)).sprite
-    try check(yawn == "sit_yawn", "expected sleep entry yawn, got \(yawn)")
+    try check(yawn == "sit_yawn_1", "expected sleep entry yawn start, got \(yawn)")
     _ = sleepEngine.updateCPU(0.9, now: t0.addingTimeInterval(24))
     let interrupted = (0..<4).map { _ in sleepEngine.nextStep(now: t0.addingTimeInterval(24)).sprite }
     try check(interrupted == ["sit_turn", "sit_side", "sit_stand", "pounce_crouch"],
@@ -127,6 +127,12 @@ private func testSmoothTransitions() throws {
     try check(wakeFrames == ["sleep_crouch", "stretch_1", "stretch_2", "stretch_3", "sit_side", "sit_turn", "sit_idle"],
               "nap wake sequence unexpected: \(wakeFrames)")
 
+    // 5. Sleep entry transitions through 3-frame yawn -> sit_turn -> sit_side -> sleep_tuck -> sleep_crouch -> nap_1
+    let settleEngine = PuppyStateEngine(now: t0)
+    let settleFrames = (0..<8).map { _ in settleEngine.nextStep(now: t0.addingTimeInterval(23)).sprite }
+    try check(settleFrames == ["sit_yawn_1", "sit_yawn", "sit_yawn_3", "sit_turn", "sit_side", "sleep_tuck", "sleep_crouch", "nap_1"],
+              "sleep entry sequence unexpected: \(settleFrames)")
+
     print("PASS smooth transitions")
 }
 
@@ -134,18 +140,41 @@ private func testGroomSequence() throws {
     let t0 = Date(timeIntervalSince1970: 4_000)
     let engine = PuppyStateEngine(mode: .cozySit, now: t0)
     var sawGroom = false
-    for _ in 0..<400 {
+    var sawBlink = false
+    var sawYawn = false
+    var sawTilt = false
+    for _ in 0..<600 {
         let step = engine.nextStep(now: t0)
-        if step.sprite == "groom_1" {
+        try check(step.sprite != "sit_turn" && step.sprite != "sit_side" && step.sprite != "sit_stand" && !step.sprite.hasPrefix("walk_"),
+                  "cozySit should not turn to side or walk, got \(step.sprite)")
+        if !sawGroom && step.sprite == "groom_1" {
             let rest = (0..<8).map { _ in engine.nextStep(now: t0).sprite }
             try check(rest == ["groom_2", "groom_3", "groom_4", "groom_3", "groom_4", "groom_1", "sit_happy", "sit_idle"],
                       "groom 4-frame sequence unexpected: \(rest)")
             sawGroom = true
-            break
+        } else if !sawBlink && step.sprite == "sit_half_blink" {
+            let rest = (0..<3).map { _ in engine.nextStep(now: t0).sprite }
+            try check(rest == ["sit_blink", "sit_half_blink", "sit_idle"],
+                      "blink sequence unexpected: \(rest)")
+            sawBlink = true
+        } else if !sawYawn && step.sprite == "sit_yawn_1" {
+            let rest = (0..<4).map { _ in engine.nextStep(now: t0).sprite }
+            try check(rest == ["sit_yawn", "sit_yawn_3", "sit_happy", "sit_idle"],
+                      "yawn sequence unexpected: \(rest)")
+            sawYawn = true
+        } else if !sawTilt && step.sprite == "sit_half_tilt" {
+            let rest = (0..<3).map { _ in engine.nextStep(now: t0).sprite }
+            try check(rest == ["sit_tilt", "sit_half_tilt", "sit_idle"],
+                      "tilt sequence unexpected: \(rest)")
+            sawTilt = true
         }
+        if sawGroom && sawBlink && sawYawn && sawTilt { break }
     }
-    try check(sawGroom, "groom_1 did not trigger within 400 cozySit steps")
-    print("PASS groom 4-frame sequence")
+    try check(sawGroom, "groom_1 did not trigger within 600 cozySit steps")
+    try check(sawBlink, "sit_half_blink did not trigger within 600 cozySit steps")
+    try check(sawYawn, "sit_yawn_1 did not trigger within 600 cozySit steps")
+    try check(sawTilt, "sit_half_tilt did not trigger within 600 cozySit steps")
+    print("PASS groom, blink, yawn, and tilt sequences")
 }
 
 @main

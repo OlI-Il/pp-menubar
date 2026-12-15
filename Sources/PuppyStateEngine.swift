@@ -247,7 +247,7 @@ final class PuppyStateEngine {
             return .sitStand
         case "pounce_crouch":
             return .pounceCrouch
-        case "sleep_crouch":
+        case "sleep_tuck", "sleep_crouch":
             return .sleepCrouch
         case let name where name.hasPrefix("nap_"):
             return .sleeping
@@ -414,13 +414,16 @@ final class PuppyStateEngine {
 
     private func stepsToSleep(from posture: Posture) -> [AnimStep] {
         let settleToNap = [
-            AnimStep(sprite: "sleep_crouch", duration: 0.55),
+            AnimStep(sprite: "sleep_tuck", duration: 0.22),
+            AnimStep(sprite: "sleep_crouch", duration: 0.45),
             AnimStep(sprite: "nap_1", duration: Timing.napBreathInterval)
         ]
         switch posture {
         case .frontSit:
             return [
-                AnimStep(sprite: "sit_yawn", duration: 0.65),
+                AnimStep(sprite: "sit_yawn_1", duration: 0.18),
+                AnimStep(sprite: "sit_yawn", duration: 0.50),
+                AnimStep(sprite: "sit_yawn_3", duration: 0.18),
                 AnimStep(sprite: "sit_turn", duration: 0.18),
                 AnimStep(sprite: "sit_side", duration: 0.22)
             ] + settleToNap
@@ -450,7 +453,7 @@ final class PuppyStateEngine {
         case .alwaysRun:
             return nextStrideStep(frames: Self.runFrames, duration: 0.11)
         case .cozySit:
-            return nextSittingMicroAction(allowNap: false, now: now)
+            return nextSittingMicroAction(allowNap: false, allowSideTurn: false, now: now)
         case .nap:
             return nextNapBreathStep()
         case .autoCPU:
@@ -469,7 +472,7 @@ final class PuppyStateEngine {
         case .sleeping:
             return nextSleepingStep(now: now)
         case .sitting:
-            return nextSittingMicroAction(allowNap: true, now: now)
+            return nextSittingMicroAction(allowNap: true, allowSideTurn: true, now: now)
         }
     }
 
@@ -495,14 +498,14 @@ final class PuppyStateEngine {
         return nextNapBreathStep()
     }
 
-    private func nextSittingMicroAction(allowNap: Bool, now: Date) -> AnimStep {
+    private func nextSittingMicroAction(allowNap: Bool, allowSideTurn: Bool, now: Date) -> AnimStep {
         if allowNap && now.timeIntervalSince(idleBeganAt) > Timing.idleToSleepSeconds {
             return beginSleepSequence(now: now)
         }
         if currentSpriteName != "sit_idle" {
             return AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.8...3.4))
         }
-        return pickRandomMicroAction()
+        return pickRandomMicroAction(allowSideTurn: allowSideTurn)
     }
 
     private func beginSleepSequence(now: Date) -> AnimStep {
@@ -520,8 +523,9 @@ final class PuppyStateEngine {
         return first
     }
 
-    private func pickRandomMicroAction() -> AnimStep {
-        let sequence = microActionSequence(for: Int.random(in: 0..<100))
+    private func pickRandomMicroAction(allowSideTurn: Bool) -> AnimStep {
+        let roll = Int.random(in: 0..<(allowSideTurn ? 100 : 87))
+        let sequence = microActionSequence(for: roll)
         return startSequence(sequence) { AnimStep(sprite: "sit_idle", duration: 2.0) }
     }
 
@@ -529,7 +533,9 @@ final class PuppyStateEngine {
         switch roll {
         case 0..<26:
             return [
-                AnimStep(sprite: "sit_blink", duration: 0.14),
+                AnimStep(sprite: "sit_half_blink", duration: 0.06),
+                AnimStep(sprite: "sit_blink", duration: 0.12),
+                AnimStep(sprite: "sit_half_blink", duration: 0.06),
                 AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.6...3.0))
             ]
         case 26..<44:
@@ -541,7 +547,9 @@ final class PuppyStateEngine {
             ]
         case 44..<58:
             return [
-                AnimStep(sprite: "sit_tilt", duration: 1.25),
+                AnimStep(sprite: "sit_half_tilt", duration: 0.08),
+                AnimStep(sprite: "sit_tilt", duration: 1.15),
+                AnimStep(sprite: "sit_half_tilt", duration: 0.08),
                 AnimStep(sprite: "sit_idle", duration: 2.0)
             ]
         case 58..<72:
@@ -558,21 +566,23 @@ final class PuppyStateEngine {
             ]
         case 72..<82:
             return [
-                AnimStep(sprite: "sit_yawn", duration: 0.72),
+                AnimStep(sprite: "sit_yawn_1", duration: 0.18),
+                AnimStep(sprite: "sit_yawn", duration: 0.52),
+                AnimStep(sprite: "sit_yawn_3", duration: 0.20),
                 AnimStep(sprite: "sit_happy", duration: 0.40),
                 AnimStep(sprite: "sit_idle", duration: 2.0)
             ]
-        case 82..<90:
+        case 82..<87:
+            return [
+                AnimStep(sprite: "sit_happy", duration: 0.70),
+                AnimStep(sprite: "sit_idle", duration: 2.0)
+            ]
+        case 87..<95:
             return [
                 AnimStep(sprite: "sit_turn", duration: 0.22),
                 AnimStep(sprite: "sit_side", duration: 0.90),
                 AnimStep(sprite: "sit_turn", duration: 0.22),
                 AnimStep(sprite: "sit_idle", duration: 1.8)
-            ]
-        case 90..<95:
-            return [
-                AnimStep(sprite: "sit_happy", duration: 0.70),
-                AnimStep(sprite: "sit_idle", duration: 2.0)
             ]
         default:
             return [
