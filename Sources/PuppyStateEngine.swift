@@ -58,6 +58,10 @@ final class PuppyStateEngine {
     private(set) var smoothedCPU: Double = 0.0
     private(set) var currentSpriteName: String = "sit_idle"
 
+    var isSleeping: Bool {
+        mode == .nap || (mode == .autoCPU && autoPhase == .sleeping)
+    }
+
     private var idleBeganAt: Date
     private var sleepBeganAt: Date
     private var sleepDurationTarget: TimeInterval = 50.0

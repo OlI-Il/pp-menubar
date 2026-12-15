@@ -33,17 +33,20 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     func handlePetPuppy() {
         engine.triggerPet()
         advanceAndSchedule()
+        syncCpuTimerIfNeeded()
     }
 
     func handleStretchPuppy() {
         engine.triggerStretch()
         advanceAndSchedule()
+        syncCpuTimerIfNeeded()
     }
 
     func handleSelectMode(_ mode: PuppyMode) {
         prefs.mode = mode
         engine.setMode(mode)
         advanceAndSchedule()
+        syncCpuTimerIfNeeded()
     }
 
     func handleSelectIconSize(_ size: PuppyIconSize) {
@@ -54,6 +57,7 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     func handleToggleShowCPU() {
         prefs.showCPUText.toggle()
         renderCurrentFrame()
+        syncCpuTimerIfNeeded()
     }
 
     func handleToggleMonochrome() {
@@ -96,19 +100,34 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
         lastWakeStretchAt = now
         engine.triggerStretch(now: now)
         advanceAndSchedule()
+        syncCpuTimerIfNeeded()
+    }
+
+    private var cpuSampleInterval: TimeInterval {
+        (engine.isSleeping && !prefs.showCPUText) ? 3.0 : 1.0
     }
 
     private func startCpuTimer() {
-        let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        cpuTimer?.invalidate()
+        let interval = cpuSampleInterval
+        let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.sampleCpuTick()
             }
         }
+        timer.tolerance = interval > 1.0 ? 0.5 : 0.2
         cpuTimer = timer
         RunLoop.main.add(timer, forMode: .common)
     }
 
+    private func syncCpuTimerIfNeeded() {
+        if cpuTimer?.timeInterval != cpuSampleInterval {
+            startCpuTimer()
+        }
+    }
+
     private func sampleCpuTick() {
+        defer { syncCpuTimerIfNeeded() }
         guard let cpuUsage = cpuMonitor.sampleUsage() else { return }
         if engine.updateCPU(cpuUsage) {
             advanceAndSchedule()

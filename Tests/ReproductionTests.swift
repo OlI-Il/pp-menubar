@@ -241,6 +241,30 @@ private func testStrideDurationScalesWithCPU() throws {
     print("PASS stride duration scaling")
 }
 
+private func testIsSleeping() throws {
+    let t0 = Date(timeIntervalSince1970: 6_000)
+
+    try check(PuppyStateEngine(mode: .nap, now: t0).isSleeping, "nap mode should be sleeping")
+    try check(!PuppyStateEngine(mode: .cozySit, now: t0).isSleeping, "cozySit should not be sleeping")
+    try check(!PuppyStateEngine(mode: .walk, now: t0).isSleeping, "walk should not be sleeping")
+    try check(!PuppyStateEngine(mode: .alwaysRun, now: t0).isSleeping, "alwaysRun should not be sleeping")
+
+    let autoEngine = PuppyStateEngine(mode: .autoCPU, now: t0)
+    try check(!autoEngine.isSleeping, "autoCPU initial sitting should not be sleeping")
+
+    _ = autoEngine.nextStep(now: t0.addingTimeInterval(23))
+    try check(autoEngine.autoPhase == .sleeping && autoEngine.isSleeping, "autoCPU sleeping phase should be sleeping")
+
+    autoEngine.triggerPet(now: t0.addingTimeInterval(24))
+    try check(!autoEngine.isSleeping, "pet should wake autoCPU from sleeping")
+
+    for _ in 0..<9 { _ = autoEngine.nextStep(now: t0.addingTimeInterval(25)) }
+    _ = autoEngine.updateCPU(0.9, now: t0.addingTimeInterval(25))
+    try check(autoEngine.autoPhase == .running && !autoEngine.isSleeping, "autoCPU running should not be sleeping")
+
+    print("PASS isSleeping")
+}
+
 @main
 private enum RunTests {
     static func main() {
@@ -251,7 +275,8 @@ private enum RunTests {
             ("CPU sampling failure", testSamplingFailureIsNotZeroLoad),
             ("smooth phase and mode transitions", testSmoothTransitions),
             ("groom 4-frame sequence", testGroomSequence),
-            ("stride duration scales with CPU", testStrideDurationScalesWithCPU)
+            ("stride duration scales with CPU", testStrideDurationScalesWithCPU),
+            ("isSleeping state", testIsSleeping)
         ]
         do {
             for (name, test) in tests {
