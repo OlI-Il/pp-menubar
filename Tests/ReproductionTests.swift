@@ -177,6 +177,70 @@ private func testGroomSequence() throws {
     print("PASS groom, blink, yawn, and tilt sequences")
 }
 
+private func testStrideDurationScalesWithCPU() throws {
+    let t0 = Date(timeIntervalSince1970: 5_000)
+
+    // Walking: higher smoothedCPU -> shorter duration, always within [0.11, 0.20]
+    let walkEngine = PuppyStateEngine(mode: .autoCPU, now: t0)
+    _ = walkEngine.updateCPU(0.28, now: t0) // smoothedCPU = 0.154 -> walking
+    try check(walkEngine.autoPhase == .walking, "expected walking phase, got \(walkEngine.autoPhase)")
+    while !walkEngine.nextStep(now: t0).sprite.hasPrefix("walk_") {}
+    let slowWalkDuration = walkEngine.nextStep(now: t0).duration
+
+    _ = walkEngine.updateCPU(0.45, now: t0) // smoothedCPU = 0.3168 -> walking
+    try check(walkEngine.autoPhase == .walking, "expected walking phase, got \(walkEngine.autoPhase)")
+    let fastWalkDuration = walkEngine.nextStep(now: t0).duration
+
+    _ = walkEngine.updateCPU(0.0, now: t0) // smoothedCPU = 0.14256 -> walking
+    _ = walkEngine.updateCPU(0.05, now: t0) // smoothedCPU = 0.09165 -> walking (>= 0.09)
+    try check(walkEngine.autoPhase == .walking, "expected walking phase, got \(walkEngine.autoPhase)")
+    let nearExitWalkDuration = walkEngine.nextStep(now: t0).duration
+
+    try check(slowWalkDuration > fastWalkDuration,
+              "expected higher CPU walk duration to be smaller: slow=\(slowWalkDuration), fast=\(fastWalkDuration)")
+    try check(nearExitWalkDuration > slowWalkDuration,
+              "expected lower CPU walk duration to be larger: nearExit=\(nearExitWalkDuration), slow=\(slowWalkDuration)")
+    for d in [slowWalkDuration, fastWalkDuration, nearExitWalkDuration] {
+        try check((0.11...0.20).contains(d), "walk duration \(d) out of range 0.11...0.20")
+    }
+
+    // Running: higher smoothedCPU -> shorter duration, always within [0.06, 0.10]
+    let runEngine = PuppyStateEngine(mode: .autoCPU, now: t0)
+    _ = runEngine.updateCPU(0.70, now: t0) // smoothedCPU = 0.385 -> running
+    try check(runEngine.autoPhase == .running, "expected running phase, got \(runEngine.autoPhase)")
+    while !runEngine.nextStep(now: t0).sprite.hasPrefix("run_") {}
+    let slowRunDuration = runEngine.nextStep(now: t0).duration
+
+    _ = runEngine.updateCPU(1.0, now: t0) // smoothedCPU = 0.72325 -> running
+    let fastRunDuration = runEngine.nextStep(now: t0).duration
+
+    _ = runEngine.updateCPU(2.0, now: t0) // smoothedCPU > 1.0 -> clamped to 0.06
+    let clampedRunDuration = runEngine.nextStep(now: t0).duration
+
+    try check(slowRunDuration > fastRunDuration && fastRunDuration > clampedRunDuration,
+              "expected higher CPU run duration to be smaller: slow=\(slowRunDuration), fast=\(fastRunDuration), clamped=\(clampedRunDuration)")
+    for d in [slowRunDuration, fastRunDuration, clampedRunDuration] {
+        try check((0.06...0.10).contains(d), "run duration \(d) out of range 0.06...0.10")
+    }
+
+    // Manual modes stay constant regardless of CPU updates
+    let manualWalk = PuppyStateEngine(mode: .walk, now: t0)
+    let manualWalkBefore = manualWalk.nextStep(now: t0).duration
+    _ = manualWalk.updateCPU(0.95, now: t0)
+    let manualWalkAfter = manualWalk.nextStep(now: t0).duration
+    try check(abs(manualWalkBefore - manualWalkAfter) < 1e-9 && (0.11...0.20).contains(manualWalkBefore),
+              "manual walk duration changed or out of range: \(manualWalkBefore) vs \(manualWalkAfter)")
+
+    let manualRun = PuppyStateEngine(mode: .alwaysRun, now: t0)
+    let manualRunBefore = manualRun.nextStep(now: t0).duration
+    _ = manualRun.updateCPU(0.05, now: t0)
+    let manualRunAfter = manualRun.nextStep(now: t0).duration
+    try check(abs(manualRunBefore - manualRunAfter) < 1e-9 && (0.06...0.10).contains(manualRunBefore),
+              "manual run duration changed or out of range: \(manualRunBefore) vs \(manualRunAfter)")
+
+    print("PASS stride duration scaling")
+}
+
 @main
 private enum RunTests {
     static func main() {
@@ -186,7 +250,8 @@ private enum RunTests {
             ("CPU tick rollback", testTickRollbackDoesNotReportFullLoad),
             ("CPU sampling failure", testSamplingFailureIsNotZeroLoad),
             ("smooth phase and mode transitions", testSmoothTransitions),
-            ("groom 4-frame sequence", testGroomSequence)
+            ("groom 4-frame sequence", testGroomSequence),
+            ("stride duration scales with CPU", testStrideDurationScalesWithCPU)
         ]
         do {
             for (name, test) in tests {

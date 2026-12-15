@@ -449,9 +449,9 @@ final class PuppyStateEngine {
     private func computeModeStep(now: Date) -> AnimStep {
         switch mode {
         case .walk:
-            return nextStrideStep(frames: Self.walkFrames, duration: 0.13)
+            return nextStrideStep(frames: Self.walkFrames, duration: strideDuration(for: .walking))
         case .alwaysRun:
-            return nextStrideStep(frames: Self.runFrames, duration: 0.11)
+            return nextStrideStep(frames: Self.runFrames, duration: strideDuration(for: .running))
         case .cozySit:
             return nextSittingMicroAction(allowNap: false, allowSideTurn: false, now: now)
         case .nap:
@@ -464,15 +464,36 @@ final class PuppyStateEngine {
     private func nextAutoCPUStep(now: Date) -> AnimStep {
         switch autoPhase {
         case .running:
-            let t = min(1.0, max(0.0, (smoothedCPU - 0.30) / 0.65))
-            return nextStrideStep(frames: Self.runFrames, duration: 0.13 - t * 0.075)
+            return nextStrideStep(frames: Self.runFrames, duration: strideDuration(for: .running))
         case .walking:
-            let t = min(1.0, max(0.0, (smoothedCPU - 0.10) / 0.26))
-            return nextStrideStep(frames: Self.walkFrames, duration: 0.17 - t * 0.07)
+            return nextStrideStep(frames: Self.walkFrames, duration: strideDuration(for: .walking))
         case .sleeping:
             return nextSleepingStep(now: now)
         case .sitting:
             return nextSittingMicroAction(allowNap: true, allowSideTurn: true, now: now)
+        }
+    }
+
+    private func strideDuration(for phase: AutoPhase) -> TimeInterval {
+        let cpu: Double
+        switch mode {
+        case .walk:
+            cpu = 0.2
+        case .alwaysRun:
+            cpu = 0.6
+        case .autoCPU, .cozySit, .nap:
+            cpu = smoothedCPU
+        }
+
+        switch phase {
+        case .walking:
+            let t = min(1.0, max(0.0, (cpu - Threshold.exitWalkCPU) / (Threshold.enterRunCPU - Threshold.exitWalkCPU)))
+            return 0.20 - t * (0.20 - 0.11)
+        case .running:
+            let t = min(1.0, max(0.0, (cpu - Threshold.enterRunCPU) / (1.0 - Threshold.enterRunCPU)))
+            return 0.10 - t * (0.10 - 0.06)
+        case .sitting, .sleeping:
+            return 0.20
         }
     }
 
