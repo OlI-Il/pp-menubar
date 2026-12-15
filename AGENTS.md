@@ -24,4 +24,3 @@ macOS menu bar animated puppy app (AppKit, no Xcode project or `Package.swift`).
 ## Sprites
 
 - Every sprite needs `<name>@2x.png` and `mono_<name>@2x.png` in `Resources/Sprites/` and must be listed in `MenuSpriteCache.spriteNames` (`Sources/PuppySprites.swift`).
-- When adding or updating sprite animations, use the `puppy-sprite-frames` skill.
