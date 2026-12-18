@@ -11,6 +11,7 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     private var cpuTimer: Timer?
     private var animTimer: Timer?
     private var lastWakeStretchAt: Date = .distantPast
+    private var lastCpuTitle: String?
 
     override init() {
         self.engine = PuppyStateEngine(mode: prefs.mode)
@@ -146,6 +147,7 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
                 self?.advanceAndSchedule()
             }
         }
+        timer.tolerance = step.duration * 0.1
         animTimer = timer
         RunLoop.main.add(timer, forMode: .common)
     }
@@ -166,13 +168,17 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
             let cpuPercent = Int((engine.smoothedCPU * 100).rounded())
             // Pad single digits with figure space (U+2007) so 0%–99% keeps identical width and never shifts Puppy.
             let text = cpuPercent < 10 ? " \u{2007}\(cpuPercent)%" : " \(cpuPercent)%"
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-            ]
-            button.attributedTitle = NSAttributedString(string: text, attributes: attrs)
-        } else {
+            if text != lastCpuTitle {
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+                ]
+                button.attributedTitle = NSAttributedString(string: text, attributes: attrs)
+                lastCpuTitle = text
+            }
+        } else if lastCpuTitle != nil {
             button.attributedTitle = NSAttributedString(string: "")
             button.title = ""
+            lastCpuTitle = nil
         }
     }
 }

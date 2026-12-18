@@ -10,20 +10,16 @@ MACOS_DIR="$CONTENTS/MacOS"
 RES_DIR="$CONTENTS/Resources"
 MODULE_CACHE="$BUILD_DIR/ModuleCache"
 
-SWIFTC="/Library/Developer/CommandLineTools/usr/bin/swiftc"
+SWIFTC="$(xcrun --find swiftc)"
 SDK="${SDK:-$(xcrun --show-sdk-path 2>/dev/null || echo "/Library/Developer/CommandLineTools/SDKs/MacOSX15.sdk")}"
 ARCH="${ARCH:-$(uname -m)}"
-
-if [ ! -x "$SWIFTC" ]; then
-    SWIFTC="$(command -v swiftc)"
-fi
 
 rm -rf "$APP_BUNDLE"
 mkdir -p "$MACOS_DIR" "$RES_DIR/Sprites" "$MODULE_CACHE"
 
 cp "$ROOT_DIR/Resources/Info.plist" "$CONTENTS/Info.plist"
 cp "$ROOT_DIR/Resources/AppIcon.icns" "$RES_DIR/AppIcon.icns"
-find "$ROOT_DIR/Resources/Sprites" -type f -name "*.png" -exec cp {} "$RES_DIR/Sprites/" \;
+find "$ROOT_DIR/Resources/Sprites" -type f -name "*@2x.png" -exec cp {} "$RES_DIR/Sprites/" \;
 
 CLANG_MODULE_CACHE_PATH="$MODULE_CACHE" "$SWIFTC" \
     -sdk "$SDK" \

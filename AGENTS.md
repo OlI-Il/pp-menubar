@@ -4,7 +4,7 @@ macOS menu bar animated puppy app (AppKit, no Xcode project or `Package.swift`).
 
 ## Build & Test
 
-- **Build**: `./build.sh` -> outputs `build/PuppyMenuBar.app` (uses `/Library/Developer/CommandLineTools/usr/bin/swiftc` with `build/ModuleCache`).
+- **Build**: `./build.sh` -> outputs `build/PuppyMenuBar.app` (uses `xcrun --find swiftc` with `build/ModuleCache`).
 - **Test**: `Tests/ReproductionTests.swift` is a standalone `@main` runner (not `swift test`):
   ```bash
   CLANG_MODULE_CACHE_PATH=build/ModuleCache /Library/Developer/CommandLineTools/usr/bin/swiftc \
