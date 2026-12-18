@@ -91,11 +91,22 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(onWorkspaceWake), name: NSWorkspace.didWakeNotification, object: nil)
         center.addObserver(self, selector: #selector(onWorkspaceWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        center.addObserver(self, selector: #selector(onScreensDidSleep), name: NSWorkspace.screensDidSleepNotification, object: nil)
     }
 
     private let wakeStretchCooldownSeconds: TimeInterval = 3.0
 
+    @objc private func onScreensDidSleep() {
+        cpuTimer?.invalidate()
+        cpuTimer = nil
+        animTimer?.invalidate()
+        animTimer = nil
+    }
+
     @objc private func onWorkspaceWake() {
+        if cpuTimer == nil { startCpuTimer() }
+        if animTimer == nil { advanceAndSchedule() }
+
         let now = Date()
         guard now.timeIntervalSince(lastWakeStretchAt) > wakeStretchCooldownSeconds else { return }
         lastWakeStretchAt = now

@@ -183,7 +183,25 @@ final class PuppyStateEngine {
             return step
         }
 
+        let wasInteractionActive = isInteractionActive
         isInteractionActive = false
+
+        if wasInteractionActive {
+            let resumePhase = activePhase
+            if resumePhase == .walking || resumePhase == .running || resumePhase == .sleeping {
+                let steps = transitionSteps(from: currentPosture(), to: resumePhase)
+                if !steps.isEmpty {
+                    if resumePhase == .sleeping {
+                        napBreathPhase = 0
+                    } else {
+                        strideIndex = 0
+                    }
+                    let step = startSequence(steps) { computeModeStep(now: now) }
+                    currentSpriteName = step.sprite
+                    return step
+                }
+            }
+        }
 
         let step = computeModeStep(now: now)
         currentSpriteName = step.sprite
@@ -207,6 +225,16 @@ final class PuppyStateEngine {
     }
 
     // MARK: - Private Helpers
+
+    private var activePhase: AutoPhase {
+        switch mode {
+        case .walk: return .walking
+        case .alwaysRun: return .running
+        case .cozySit: return .sitting
+        case .nap: return .sleeping
+        case .autoCPU: return autoPhase
+        }
+    }
 
     private var autoPhaseDescription: String {
         switch autoPhase {

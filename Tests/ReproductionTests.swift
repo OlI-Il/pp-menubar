@@ -265,6 +265,65 @@ private func testIsSleeping() throws {
     print("PASS isSleeping")
 }
 
+private func testSmoothTransitionAfterInteraction() throws {
+    let t0 = Date(timeIntervalSince1970: 7_000)
+
+    let walkEngine = PuppyStateEngine(mode: .walk, now: t0)
+    _ = walkEngine.nextStep(now: t0)
+    walkEngine.triggerPet(now: t0)
+    var walkFrames: [String] = []
+    for _ in 0..<20 {
+        let sprite = walkEngine.nextStep(now: t0).sprite
+        walkFrames.append(sprite)
+        if sprite.hasPrefix("walk_") { break }
+    }
+    guard let lastWalkSitIdle = walkFrames.lastIndex(of: "sit_idle"),
+          let firstWalk = walkFrames.firstIndex(where: { $0.hasPrefix("walk_") }),
+          firstWalk > lastWalkSitIdle else {
+        throw TestFailure.assertion("walk transition missing sit_idle or walk_: \(walkFrames)")
+    }
+    let walkBetween = walkFrames[(lastWalkSitIdle + 1)..<firstWalk]
+    try check(walkBetween.contains("sit_stand"),
+              "walk transition after pet missing sit_stand: \(walkFrames)")
+
+    let runEngine = PuppyStateEngine(mode: .alwaysRun, now: t0)
+    _ = runEngine.nextStep(now: t0)
+    runEngine.triggerPet(now: t0)
+    var runFrames: [String] = []
+    for _ in 0..<20 {
+        let sprite = runEngine.nextStep(now: t0).sprite
+        runFrames.append(sprite)
+        if sprite.hasPrefix("run_") { break }
+    }
+    guard let lastRunSitIdle = runFrames.lastIndex(of: "sit_idle"),
+          let firstRun = runFrames.firstIndex(where: { $0.hasPrefix("run_") }),
+          firstRun > lastRunSitIdle else {
+        throw TestFailure.assertion("alwaysRun transition missing sit_idle or run_: \(runFrames)")
+    }
+    let runBetween = runFrames[(lastRunSitIdle + 1)..<firstRun]
+    try check(runBetween.contains("sit_stand"),
+              "alwaysRun transition after pet missing sit_stand: \(runFrames)")
+
+    let napEngine = PuppyStateEngine(mode: .nap, now: t0)
+    _ = napEngine.nextStep(now: t0)
+    napEngine.triggerPet(now: t0)
+    var napFrames: [String] = []
+    for _ in 0..<25 {
+        let sprite = napEngine.nextStep(now: t0).sprite
+        napFrames.append(sprite)
+        if sprite == "nap_1" {
+            let nextBreath = napEngine.nextStep(now: t0).sprite
+            try check(nextBreath == "nap_2",
+                      "nap breath after transition nap_1 expected nap_2, got \(nextBreath): \(napFrames)")
+            break
+        }
+    }
+    try check(napFrames.contains("nap_1"),
+              "nap transition after pet did not reach nap_1: \(napFrames)")
+
+    print("PASS smooth transition after interaction")
+}
+
 @main
 private enum RunTests {
     static func main() {
@@ -276,7 +335,8 @@ private enum RunTests {
             ("smooth phase and mode transitions", testSmoothTransitions),
             ("groom 4-frame sequence", testGroomSequence),
             ("stride duration scales with CPU", testStrideDurationScalesWithCPU),
-            ("isSleeping state", testIsSleeping)
+            ("isSleeping state", testIsSleeping),
+            ("smooth transition after interaction", testSmoothTransitionAfterInteraction)
         ]
         do {
             for (name, test) in tests {
