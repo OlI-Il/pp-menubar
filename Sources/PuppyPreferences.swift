@@ -9,11 +9,11 @@ enum PuppyMode: String, CaseIterable {
 
     var label: String {
         switch self {
-        case .autoCPU: return "跟随 CPU 智能作息 (RunCat)"
-        case .walk: return "悠闲慢步 (Walk)"
-        case .alwaysRun: return "快乐小跑 (Run)"
-        case .cozySit: return "坐着卖萌（眨眼 / 歪头 / 洗脸）"
-        case .nap: return "安心打盹（呼吸 Zzz）"
+        case .autoCPU: return "跟随 CPU 智能作息"
+        case .walk: return "悠闲慢步"
+        case .alwaysRun: return "快乐小跑"
+        case .cozySit: return "坐着卖萌"
+        case .nap: return "安心打盹"
         }
     }
 }

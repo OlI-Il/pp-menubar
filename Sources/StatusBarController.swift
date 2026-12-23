@@ -12,6 +12,9 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     private var animTimer: Timer?
     private var lastWakeStretchAt: Date = .distantPast
     private var lastCpuTitle: String?
+    private var isMenuOpen = false
+    private var storageRefreshTick = 0
+    private let storageRefreshIntervalTicks = 5
 
     override init() {
         self.engine = PuppyStateEngine(mode: prefs.mode)
@@ -26,7 +29,20 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        menuBuilder.populate(menu, statusText: engine.statusDescription(), prefs: prefs)
+        let storage = PuppyMenuBuilder.readStorageSnapshot()
+        menuBuilder.populate(menu, cpuUsage: engine.smoothedCPU, storage: storage, prefs: prefs)
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        isMenuOpen = true
+        storageRefreshTick = 0
+        syncCpuTimerIfNeeded()
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        isMenuOpen = false
+        storageRefreshTick = 0
+        syncCpuTimerIfNeeded()
     }
 
     // MARK: - PuppyMenuActions
@@ -116,7 +132,7 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     }
 
     private var cpuSampleInterval: TimeInterval {
-        (engine.isSleeping && !prefs.showCPUText) ? 3.0 : 1.0
+        (engine.isSleeping && !prefs.showCPUText && !isMenuOpen) ? 3.0 : 1.0
     }
 
     private func startCpuTimer() {
@@ -145,6 +161,18 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
             advanceAndSchedule()
         } else if prefs.showCPUText {
             renderCurrentFrame()
+        }
+
+        if isMenuOpen {
+            storageRefreshTick += 1
+            let storage: StorageSnapshot?
+            if storageRefreshTick >= storageRefreshIntervalTicks {
+                storageRefreshTick = 0
+                storage = PuppyMenuBuilder.readStorageSnapshot()
+            } else {
+                storage = nil
+            }
+            menuBuilder.updateMetrics(cpuUsage: engine.smoothedCPU, storage: storage, animated: true)
         }
     }
 
