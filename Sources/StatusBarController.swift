@@ -13,6 +13,7 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     private var lastWakeStretchAt: Date = .distantPast
     private var lastCpuTitle: String?
     private var isMenuOpen = false
+    private var isScreenAsleep = false
     private var storageRefreshTick = 0
     private let storageRefreshIntervalTicks = 5
 
@@ -69,6 +70,8 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     func handleSelectIconSize(_ size: PuppyIconSize) {
         prefs.iconSize = size
         renderCurrentFrame()
+        // Icon dimensions only change here; avoid per-frame layout invalidation during animation.
+        statusItem.button?.invalidateIntrinsicContentSize()
     }
 
     func handleToggleShowCPU() {
@@ -107,12 +110,16 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(onWorkspaceWake), name: NSWorkspace.didWakeNotification, object: nil)
         center.addObserver(self, selector: #selector(onWorkspaceWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        center.addObserver(self, selector: #selector(onWorkspaceWake), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(onScreensDidSleep), name: NSWorkspace.screensDidSleepNotification, object: nil)
+        // Pause animation and CPU polling while locked even if displays stay awake.
+        center.addObserver(self, selector: #selector(onScreensDidSleep), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
     }
 
     private let wakeStretchCooldownSeconds: TimeInterval = 3.0
 
     @objc private func onScreensDidSleep() {
+        isScreenAsleep = true
         cpuTimer?.invalidate()
         cpuTimer = nil
         animTimer?.invalidate()
@@ -120,6 +127,8 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     }
 
     @objc private func onWorkspaceWake() {
+        // Clear sleep flag and restore timers before cooldown guard so wake always resumes animation.
+        isScreenAsleep = false
         if cpuTimer == nil { startCpuTimer() }
         if animTimer == nil { advanceAndSchedule() }
 
@@ -137,6 +146,8 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
 
     private func startCpuTimer() {
         cpuTimer?.invalidate()
+        cpuTimer = nil
+        guard !isScreenAsleep else { return }
         let interval = cpuSampleInterval
         let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -178,6 +189,8 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
 
     private func advanceAndSchedule() {
         animTimer?.invalidate()
+        animTimer = nil
+        guard !isScreenAsleep else { return }
         let step = engine.nextStep()
         renderCurrentFrame()
 
@@ -186,7 +199,8 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
                 self?.advanceAndSchedule()
             }
         }
-        timer.tolerance = step.duration * 0.1
+        // Wider tolerance lets macOS coalesce decorative animation wakeups.
+        timer.tolerance = step.duration * 0.3
         animTimer = timer
         RunLoop.main.add(timer, forMode: .common)
     }
@@ -199,7 +213,6 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
             size: prefs.iconSize
         )
         applyCpuTitle(to: button)
-        button.invalidateIntrinsicContentSize()
     }
 
     private func applyCpuTitle(to button: NSStatusBarButton) {
@@ -213,11 +226,14 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
                 ]
                 button.attributedTitle = NSAttributedString(string: text, attributes: attrs)
                 lastCpuTitle = text
+                // Only re-layout the status item when the rendered CPU text actually changes.
+                button.invalidateIntrinsicContentSize()
             }
         } else if lastCpuTitle != nil {
             button.attributedTitle = NSAttributedString(string: "")
             button.title = ""
             lastCpuTitle = nil
+            button.invalidateIntrinsicContentSize()
         }
     }
 }
