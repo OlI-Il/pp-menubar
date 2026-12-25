@@ -8,6 +8,11 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     private let engine: PuppyStateEngine
     private lazy var menuBuilder = PuppyMenuBuilder(actions: self)
 
+    private enum Timing {
+        static let storageRefreshIntervalTicks = 5
+        static let wakeStretchCooldownSeconds: TimeInterval = 3.0
+    }
+
     private var cpuTimer: Timer?
     private var animTimer: Timer?
     private var lastWakeStretchAt: Date = .distantPast
@@ -15,7 +20,6 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     private var isMenuOpen = false
     private var isScreenAsleep = false
     private var storageRefreshTick = 0
-    private let storageRefreshIntervalTicks = 5
 
     override init() {
         self.engine = PuppyStateEngine(mode: prefs.mode)
@@ -30,7 +34,7 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        let storage = PuppyMenuBuilder.readStorageSnapshot()
+        let storage = StorageMonitor.readRootSnapshot()
         menuBuilder.populate(menu, cpuUsage: engine.smoothedCPU, storage: storage, prefs: prefs)
     }
 
@@ -116,14 +120,10 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
         center.addObserver(self, selector: #selector(onScreensDidSleep), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
     }
 
-    private let wakeStretchCooldownSeconds: TimeInterval = 3.0
-
     @objc private func onScreensDidSleep() {
         isScreenAsleep = true
-        cpuTimer?.invalidate()
-        cpuTimer = nil
-        animTimer?.invalidate()
-        animTimer = nil
+        stopCpuTimer()
+        stopAnimTimer()
     }
 
     @objc private func onWorkspaceWake() {
@@ -133,7 +133,7 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
         if animTimer == nil { advanceAndSchedule() }
 
         let now = Date()
-        guard now.timeIntervalSince(lastWakeStretchAt) > wakeStretchCooldownSeconds else { return }
+        guard now.timeIntervalSince(lastWakeStretchAt) > Timing.wakeStretchCooldownSeconds else { return }
         lastWakeStretchAt = now
         engine.triggerStretch(now: now)
         advanceAndSchedule()
@@ -144,9 +144,18 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
         (engine.isSleeping && !prefs.showCPUText && !isMenuOpen) ? 3.0 : 1.0
     }
 
-    private func startCpuTimer() {
+    private func stopCpuTimer() {
         cpuTimer?.invalidate()
         cpuTimer = nil
+    }
+
+    private func stopAnimTimer() {
+        animTimer?.invalidate()
+        animTimer = nil
+    }
+
+    private func startCpuTimer() {
+        stopCpuTimer()
         guard !isScreenAsleep else { return }
         let interval = cpuSampleInterval
         let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
@@ -173,23 +182,24 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
         } else if prefs.showCPUText {
             renderCurrentFrame()
         }
+        refreshOpenMenuMetricsIfNeeded()
+    }
 
-        if isMenuOpen {
-            storageRefreshTick += 1
-            let storage: StorageSnapshot?
-            if storageRefreshTick >= storageRefreshIntervalTicks {
-                storageRefreshTick = 0
-                storage = PuppyMenuBuilder.readStorageSnapshot()
-            } else {
-                storage = nil
-            }
-            menuBuilder.updateMetrics(cpuUsage: engine.smoothedCPU, storage: storage, animated: true)
+    private func refreshOpenMenuMetricsIfNeeded() {
+        guard isMenuOpen else { return }
+        storageRefreshTick += 1
+        let storage: StorageSnapshot?
+        if storageRefreshTick >= Timing.storageRefreshIntervalTicks {
+            storageRefreshTick = 0
+            storage = StorageMonitor.readRootSnapshot()
+        } else {
+            storage = nil
         }
+        menuBuilder.updateMetrics(cpuUsage: engine.smoothedCPU, storage: storage, animated: true)
     }
 
     private func advanceAndSchedule() {
-        animTimer?.invalidate()
-        animTimer = nil
+        stopAnimTimer()
         guard !isScreenAsleep else { return }
         let step = engine.nextStep()
         renderCurrentFrame()

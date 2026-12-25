@@ -1,6 +1,12 @@
 import Darwin
 import Foundation
 
+extension Double {
+    var unitClamped: Double {
+        min(1.0, max(0.0, self))
+    }
+}
+
 struct CPUTicks: Equatable {
     let user: Int32
     let system: Int32
@@ -56,7 +62,7 @@ final class CpuMonitor {
 
         self.previousTicks = currentTicks
         guard totalTicks > 0 else { return 0.0 }
-        return min(1.0, max(0.0, Double(totalInUse) / Double(totalTicks)))
+        return (Double(totalInUse) / Double(totalTicks)).unitClamped
     }
 
     private static func readHostTicks() -> [CPUTicks]? {

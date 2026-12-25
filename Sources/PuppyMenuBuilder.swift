@@ -43,52 +43,13 @@ final class PuppyMenuBuilder: NSObject {
         metricsView.update(cpuUsage: cpuUsage, storage: storage, animated: animated)
     }
 
-    static func readStorageSnapshot() -> StorageSnapshot? {
-        let keys: Set<URLResourceKey> = [
-            .volumeTotalCapacityKey,
-            .volumeAvailableCapacityForImportantUsageKey,
-            .volumeAvailableCapacityKey,
-        ]
-        guard let values = try? URL(fileURLWithPath: "/").resourceValues(forKeys: keys),
-              let total = values.volumeTotalCapacity.map(Int64.init), total > 0,
-              let available = values.volumeAvailableCapacityForImportantUsage
-                ?? values.volumeAvailableCapacity.map(Int64.init) else {
-            return nil
-        }
-        let used = max(0, total - available)
-        let ratio = min(1.0, max(0.0, Double(used) / Double(total)))
-        let usedParts = formatBytesParts(used)
-        let totalParts = formatBytesParts(total)
-        let primaryText = (usedParts.unit == totalParts.unit)
-            ? usedParts.number
-            : "\(usedParts.number) \(usedParts.unit)"
-        let secondaryText = " / \(totalParts.number) \(totalParts.unit)"
-        return StorageSnapshot(
-            usedRatio: ratio,
-            primaryText: primaryText,
-            secondaryText: secondaryText
-        )
-    }
-
-    private static func formatBytesParts(_ bytes: Int64) -> (number: String, unit: String) {
-        let gb = Double(bytes) / 1_000_000_000.0
-        if gb >= 1000 {
-            return (String(format: "%.1f", gb / 1000.0), "TB")
-        } else if gb >= 10 {
-            return (String(format: "%.0f", gb), "GB")
-        } else if gb >= 1 {
-            return (String(format: "%.1f", gb), "GB")
-        } else {
-            let mb = max(0, Double(bytes) / 1_000_000.0)
-            return (String(format: "%.0f", mb), "MB")
-        }
-    }
-
     private func addModeAndActionsItems(to menu: NSMenu, activeMode: PuppyMode) {
-        let autoItem = makeItem(PuppyMode.autoCPU.label, action: #selector(onSelectMode(_:)))
-        autoItem.representedObject = PuppyMode.autoCPU.rawValue
-        autoItem.state = (activeMode == .autoCPU) ? .on : .off
-        menu.addItem(autoItem)
+        menu.addItem(makeSelectionItem(
+            title: PuppyMode.autoCPU.label,
+            rawValue: PuppyMode.autoCPU.rawValue,
+            isSelected: activeMode == .autoCPU,
+            action: #selector(onSelectMode(_:))
+        ))
 
         let actionsTitle = activeMode == .autoCPU ? "动作" : "动作（\(activeMode.label)）"
         let actionsParent = NSMenuItem(title: actionsTitle, action: nil, keyEquivalent: "")
@@ -98,10 +59,12 @@ final class PuppyMenuBuilder: NSObject {
         actionsSubmenu.addItem(.separator())
 
         for mode in PuppyMode.allCases where mode != .autoCPU {
-            let item = makeItem(mode.label, action: #selector(onSelectMode(_:)))
-            item.representedObject = mode.rawValue
-            item.state = (mode == activeMode) ? .on : .off
-            actionsSubmenu.addItem(item)
+            actionsSubmenu.addItem(makeSelectionItem(
+                title: mode.label,
+                rawValue: mode.rawValue,
+                isSelected: mode == activeMode,
+                action: #selector(onSelectMode(_:))
+            ))
         }
 
         actionsParent.submenu = actionsSubmenu
@@ -115,10 +78,12 @@ final class PuppyMenuBuilder: NSObject {
         let sizeParent = NSMenuItem(title: "图标大小（\(prefs.iconSize.label)）", action: nil, keyEquivalent: "")
         let sizeSubmenu = NSMenu()
         for size in PuppyIconSize.allCases {
-            let item = makeItem(size.label, action: #selector(onSelectSize(_:)))
-            item.representedObject = size.rawValue
-            item.state = (size == prefs.iconSize) ? .on : .off
-            sizeSubmenu.addItem(item)
+            sizeSubmenu.addItem(makeSelectionItem(
+                title: size.label,
+                rawValue: size.rawValue,
+                isSelected: size == prefs.iconSize,
+                action: #selector(onSelectSize(_:))
+            ))
         }
         sizeParent.submenu = sizeSubmenu
         iconSubmenu.addItem(sizeParent)
@@ -142,6 +107,18 @@ final class PuppyMenuBuilder: NSObject {
 
         menu.addItem(.separator())
         menu.addItem(makeItem("退出 Puppy", action: #selector(onQuit), keyEquivalent: "q"))
+    }
+
+    private func makeSelectionItem(
+        title: String,
+        rawValue: String,
+        isSelected: Bool,
+        action: Selector
+    ) -> NSMenuItem {
+        let item = makeItem(title, action: action)
+        item.representedObject = rawValue
+        item.state = isSelected ? .on : .off
+        return item
     }
 
     private func makeItem(_ title: String, action: Selector, keyEquivalent: String = "") -> NSMenuItem {

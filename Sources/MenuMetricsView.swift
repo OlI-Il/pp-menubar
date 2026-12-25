@@ -1,11 +1,5 @@
 import AppKit
 
-struct StorageSnapshot: Equatable {
-    let usedRatio: Double
-    let primaryText: String
-    let secondaryText: String
-}
-
 /// Minimalist, layer-backed CPU & storage metrics panel embedded in NSMenuItem.
 @MainActor
 final class MenuMetricsView: NSView {
@@ -52,7 +46,7 @@ final class MenuMetricsView: NSView {
     }
 
     func update(cpuUsage: Double, storage: StorageSnapshot?, animated: Bool) {
-        let clampedCPU = min(1.0, max(0.0, cpuUsage))
+        let clampedCPU = cpuUsage.unitClamped
         let cpuPercent = Int((clampedCPU * 100).rounded())
         if cpuPercent != lastCPUPercent || !animated {
             lastCPUPercent = cpuPercent
@@ -154,10 +148,18 @@ private final class MetricRowView: NSView {
     }
 
     func update(ratio: Double, primaryText: String, secondaryText: String?, fillColor: NSColor, animated: Bool) {
-        let clamped = min(1.0, max(0.0, ratio))
+        let clamped = ratio.unitClamped
         currentRatio = clamped
         currentFillColor = fillColor
 
+        valueLabel.attributedStringValue = makeValueAttributedText(
+            primaryText: primaryText,
+            secondaryText: secondaryText
+        )
+        applyFill(ratio: clamped, fillColor: fillColor, animated: animated)
+    }
+
+    private func makeValueAttributedText(primaryText: String, secondaryText: String?) -> NSAttributedString {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .regular)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.alignment = .right
@@ -179,9 +181,11 @@ private final class MetricRowView: NSView {
                 ]
             ))
         }
-        valueLabel.attributedStringValue = text
+        return text
+    }
 
-        let targetWidth = trackView.bounds.width * clamped
+    private func applyFill(ratio: Double, fillColor: NSColor, animated: Bool) {
+        let targetWidth = trackView.bounds.width * ratio
         let barHeight = trackView.bounds.height
 
         effectiveAppearance.performAsCurrentDrawingAppearance {
