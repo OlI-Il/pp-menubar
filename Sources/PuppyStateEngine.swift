@@ -17,7 +17,7 @@ final class PuppyStateEngine {
     private enum Timing {
         static let idleToSleepSeconds: TimeInterval = 22.0
         static let sleepDurationRange: ClosedRange<TimeInterval> = 40.0...65.0
-        static let napBreathInterval: TimeInterval = 0.70
+        static let napBreathDurations: [TimeInterval] = [0.90, 0.55, 0.60, 0.85]
     }
 
     private enum Threshold {
@@ -424,7 +424,7 @@ final class PuppyStateEngine {
         let settleToNap = [
             AnimStep(sprite: "sleep_tuck", duration: 0.22),
             AnimStep(sprite: "sleep_crouch", duration: 0.45),
-            AnimStep(sprite: "nap_1", duration: Timing.napBreathInterval)
+            AnimStep(sprite: "nap_1", duration: Timing.napBreathDurations[0])
         ]
         switch posture {
         case .frontSit:
@@ -448,7 +448,7 @@ final class PuppyStateEngine {
                 AnimStep(sprite: "sit_side", duration: 0.18)
             ] + settleToNap
         case .sleepCrouch:
-            return [AnimStep(sprite: "nap_1", duration: Timing.napBreathInterval)]
+            return [AnimStep(sprite: "nap_1", duration: Timing.napBreathDurations[0])]
         case .sleeping:
             return []
         }
@@ -514,7 +514,7 @@ final class PuppyStateEngine {
     private func nextNapBreathStep() -> AnimStep {
         napBreathPhase = (napBreathPhase + 1) % Self.napFrames.count
         let sprite = Self.napFrames[napBreathPhase]
-        return AnimStep(sprite: sprite, duration: Timing.napBreathInterval)
+        return AnimStep(sprite: sprite, duration: Timing.napBreathDurations[napBreathPhase])
     }
 
     private func nextSleepingStep(now: Date) -> AnimStep {
@@ -581,6 +581,28 @@ final class PuppyStateEngine {
         func steps() -> [AnimStep] {
             switch self {
             case .blink:
+                let roll = Int.random(in: 0..<100)
+                if roll < 25 {
+                    // Slow affectionate blink
+                    return [
+                        AnimStep(sprite: "sit_half_blink", duration: 0.10),
+                        AnimStep(sprite: "sit_blink", duration: 0.42),
+                        AnimStep(sprite: "sit_half_blink", duration: 0.12),
+                        AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.8...3.2))
+                    ]
+                } else if roll < 45 {
+                    // Double blink
+                    return [
+                        AnimStep(sprite: "sit_half_blink", duration: 0.05),
+                        AnimStep(sprite: "sit_blink", duration: 0.10),
+                        AnimStep(sprite: "sit_half_blink", duration: 0.05),
+                        AnimStep(sprite: "sit_idle", duration: 0.12),
+                        AnimStep(sprite: "sit_half_blink", duration: 0.05),
+                        AnimStep(sprite: "sit_blink", duration: 0.10),
+                        AnimStep(sprite: "sit_half_blink", duration: 0.05),
+                        AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.6...2.8))
+                    ]
+                }
                 return [
                     AnimStep(sprite: "sit_half_blink", duration: 0.06),
                     AnimStep(sprite: "sit_blink", duration: 0.12),
@@ -588,12 +610,17 @@ final class PuppyStateEngine {
                     AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.6...3.0))
                 ]
             case .wag:
-                return [
-                    AnimStep(sprite: "sit_wag", duration: 0.24),
-                    AnimStep(sprite: "sit_idle", duration: 0.22),
-                    AnimStep(sprite: "sit_wag", duration: 0.24),
-                    AnimStep(sprite: "sit_idle", duration: 1.8)
-                ]
+                let count = Int.random(in: 2...4)
+                var steps: [AnimStep] = []
+                for i in 0..<count {
+                    let isLast = i == count - 1
+                    steps.append(AnimStep(sprite: "sit_wag", duration: isLast ? 0.26 : 0.18))
+                    if !isLast {
+                        steps.append(AnimStep(sprite: "sit_idle", duration: 0.16))
+                    }
+                }
+                steps.append(AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.6...2.4)))
+                return steps
             case .headTilt:
                 return [
                     AnimStep(sprite: "sit_half_tilt", duration: 0.08),
@@ -603,13 +630,13 @@ final class PuppyStateEngine {
                 ]
             case .groom:
                 return [
-                    AnimStep(sprite: "groom_1", duration: 0.24),
-                    AnimStep(sprite: "groom_2", duration: 0.34),
-                    AnimStep(sprite: "groom_3", duration: 0.36),
-                    AnimStep(sprite: "groom_4", duration: 0.34),
-                    AnimStep(sprite: "groom_3", duration: 0.36),
-                    AnimStep(sprite: "groom_4", duration: 0.32),
-                    AnimStep(sprite: "groom_1", duration: 0.22),
+                    AnimStep(sprite: "groom_1", duration: 0.18),
+                    AnimStep(sprite: "groom_2", duration: 0.30),
+                    AnimStep(sprite: "groom_3", duration: 0.22),
+                    AnimStep(sprite: "groom_4", duration: 0.25),
+                    AnimStep(sprite: "groom_3", duration: 0.21),
+                    AnimStep(sprite: "groom_4", duration: 0.26),
+                    AnimStep(sprite: "groom_1", duration: 0.18),
                     AnimStep(sprite: "sit_happy", duration: 0.55),
                     AnimStep(sprite: "sit_idle", duration: 1.8)
                 ]

@@ -119,9 +119,12 @@ private func testSmoothTransitions() throws {
               "interrupted sleep entry cut unexpectedly: \(interrupted)")
 
     let napEngine = PuppyStateEngine(mode: .nap, now: t0)
-    let napCycle = (0..<4).map { _ in napEngine.nextStep(now: t0).sprite }
+    let napSteps = (0..<4).map { _ in napEngine.nextStep(now: t0) }
+    let napCycle = napSteps.map(\.sprite)
     try check(napCycle == ["nap_2", "nap_3", "nap_4", "nap_1"],
               "nap 4-frame cycle unexpected: \(napCycle)")
+    try check(Set(napSteps.map(\.duration)).count == 4,
+              "nap breath durations should be asymmetric: \(napSteps.map(\.duration))")
     napEngine.setMode(.cozySit, now: t0)
     let wakeFrames = (0..<7).map { _ in napEngine.nextStep(now: t0).sprite }
     try check(wakeFrames == ["sleep_crouch", "stretch_1", "stretch_2", "stretch_3", "sit_side", "sit_turn", "sit_idle"],
@@ -324,6 +327,59 @@ private func testSmoothTransitionAfterInteraction() throws {
     print("PASS smooth transition after interaction")
 }
 
+private func testBlinkAndWagVariants() throws {
+    let t0 = Date(timeIntervalSince1970: 8_000)
+    let engine = PuppyStateEngine(mode: .cozySit, now: t0)
+    var sawNormalBlink = false
+    var sawSlowBlink = false
+    var sawDoubleBlink = false
+    var wagCounts: Set<Int> = []
+
+    for _ in 0..<2500 {
+        let step = engine.nextStep(now: t0)
+        if step.sprite == "sit_half_blink" {
+            let blink = engine.nextStep(now: t0)
+            let close = engine.nextStep(now: t0)
+            let after = engine.nextStep(now: t0)
+            try check(blink.sprite == "sit_blink" && close.sprite == "sit_half_blink" && after.sprite == "sit_idle",
+                      "unexpected blink frames: \([step.sprite, blink.sprite, close.sprite, after.sprite])")
+            if blink.duration >= 0.35 {
+                sawSlowBlink = true
+            } else if after.duration <= 0.15 {
+                let b2Open = engine.nextStep(now: t0)
+                let b2 = engine.nextStep(now: t0)
+                let b2Close = engine.nextStep(now: t0)
+                let b2After = engine.nextStep(now: t0)
+                try check([b2Open.sprite, b2.sprite, b2Close.sprite, b2After.sprite] == ["sit_half_blink", "sit_blink", "sit_half_blink", "sit_idle"],
+                          "unexpected double blink second half: \([b2Open.sprite, b2.sprite, b2Close.sprite, b2After.sprite])")
+                sawDoubleBlink = true
+            } else {
+                sawNormalBlink = true
+            }
+        } else if step.sprite == "sit_wag" {
+            var count = 1
+            while true {
+                let idle = engine.nextStep(now: t0)
+                try check(idle.sprite == "sit_idle", "expected sit_idle after sit_wag, got \(idle.sprite)")
+                if idle.duration > 0.5 { break }
+                let nextWag = engine.nextStep(now: t0)
+                try check(nextWag.sprite == "sit_wag", "expected consecutive sit_wag, got \(nextWag.sprite)")
+                count += 1
+            }
+            try check((2...4).contains(count), "wag count \(count) out of range 2...4")
+            wagCounts.insert(count)
+        }
+        if sawNormalBlink && sawSlowBlink && sawDoubleBlink && wagCounts.count >= 2 {
+            break
+        }
+    }
+    try check(sawNormalBlink, "normal blink did not trigger")
+    try check(sawSlowBlink, "slow blink did not trigger")
+    try check(sawDoubleBlink, "double blink did not trigger")
+    try check(wagCounts.count >= 2, "expected varied wag counts, saw \(wagCounts)")
+    print("PASS blink variants and wag counts=\(wagCounts.sorted())")
+}
+
 @main
 private enum RunTests {
     static func main() {
@@ -336,7 +392,8 @@ private enum RunTests {
             ("groom 4-frame sequence", testGroomSequence),
             ("stride duration scales with CPU", testStrideDurationScalesWithCPU),
             ("isSleeping state", testIsSleeping),
-            ("smooth transition after interaction", testSmoothTransitionAfterInteraction)
+            ("smooth transition after interaction", testSmoothTransitionAfterInteraction),
+            ("blink and wag variants", testBlinkAndWagVariants)
         ]
         do {
             for (name, test) in tests {

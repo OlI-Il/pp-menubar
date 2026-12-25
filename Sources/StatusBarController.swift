@@ -209,8 +209,8 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
                 self?.advanceAndSchedule()
             }
         }
-        // Wider tolerance lets macOS coalesce decorative animation wakeups.
-        timer.tolerance = step.duration * 0.3
+        // Tighter tolerance keeps fast strides and transitions crisp; idle/nap stay wide to coalesce wakeups.
+        timer.tolerance = step.duration <= 0.14 ? step.duration * 0.08 : step.duration * 0.3
         animTimer = timer
         RunLoop.main.add(timer, forMode: .common)
     }
