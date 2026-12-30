@@ -162,9 +162,25 @@ private func testSmoothTransitions() throws {
     print("PASS smooth transitions")
 }
 
+private struct SeededRandom: RandomNumberGenerator {
+    var state: UInt64
+
+    mutating func next() -> UInt64 {
+        state = state &* 2_862_933_555_777_941_757 &+ 3_037_000_493
+        return state
+    }
+}
+
+private func advanceToStride(_ engine: PuppyStateEngine, prefix: String, now: Date) throws {
+    for _ in 0..<16 {
+        if engine.nextStep(now: now).sprite.hasPrefix(prefix) { return }
+    }
+    throw TestFailure.assertion("did not reach stride with prefix \(prefix) within 16 frames")
+}
+
 private func testGroomSequence() throws {
     let t0 = Date(timeIntervalSince1970: 4_000)
-    let engine = PuppyStateEngine(mode: .cozySit, now: t0)
+    let engine = PuppyStateEngine(mode: .cozySit, now: t0, random: SeededRandom(state: 72))
     var sawGroom = false
     var sawBlink = false
     var sawYawn = false
@@ -210,7 +226,7 @@ private func testStrideDurationScalesWithCPU() throws {
     let walkEngine = PuppyStateEngine(mode: .autoCPU, now: t0)
     _ = walkEngine.updateCPU(0.28, now: t0) // smoothedCPU = 0.154 -> walking
     try check(walkEngine.autoPhase == .walking, "expected walking phase, got \(walkEngine.autoPhase)")
-    while !walkEngine.nextStep(now: t0).sprite.hasPrefix("walk_") {}
+    try advanceToStride(walkEngine, prefix: "walk_", now: t0)
     let slowWalkDuration = walkEngine.nextStep(now: t0).duration
 
     _ = walkEngine.updateCPU(0.45, now: t0) // smoothedCPU = 0.3168 -> walking
@@ -234,7 +250,7 @@ private func testStrideDurationScalesWithCPU() throws {
     let runEngine = PuppyStateEngine(mode: .autoCPU, now: t0)
     _ = runEngine.updateCPU(0.70, now: t0) // smoothedCPU = 0.385 -> running
     try check(runEngine.autoPhase == .running, "expected running phase, got \(runEngine.autoPhase)")
-    while !runEngine.nextStep(now: t0).sprite.hasPrefix("run_") {}
+    try advanceToStride(runEngine, prefix: "run_", now: t0)
     let slowRunDuration = runEngine.nextStep(now: t0).duration
 
     _ = runEngine.updateCPU(1.0, now: t0) // smoothedCPU = 0.72325 -> running
@@ -364,7 +380,7 @@ private func testSmoothTransitionAfterInteraction() throws {
 
 private func testBlinkAndWagVariants() throws {
     let t0 = Date(timeIntervalSince1970: 8_000)
-    let engine = PuppyStateEngine(mode: .cozySit, now: t0)
+    let engine = PuppyStateEngine(mode: .cozySit, now: t0, random: SeededRandom(state: 105))
     var sawNormalBlink = false
     var sawSlowBlink = false
     var sawDoubleBlink = false
@@ -393,7 +409,7 @@ private func testBlinkAndWagVariants() throws {
             }
         } else if step.sprite == "sit_wag" {
             var count = 1
-            while true {
+            while count <= 4 {
                 let idle = engine.nextStep(now: t0)
                 try check(idle.sprite == "sit_idle", "expected sit_idle after sit_wag, got \(idle.sprite)")
                 if idle.duration > 0.5 { break }
@@ -415,6 +431,23 @@ private func testBlinkAndWagVariants() throws {
     print("PASS blink variants and wag counts=\(wagCounts.sorted())")
 }
 
+private func testRandomSpritesAreRegistered() throws {
+    let start = Date(timeIntervalSince1970: 9_000)
+    let registered = Set(SpriteAssets.names)
+    for mode in PuppyMode.allCases {
+        let engine = PuppyStateEngine(mode: mode, now: start)
+        var now = start
+        for index in 0..<300 {
+            if index == 100 { engine.triggerPet(now: now) }
+            if index == 200 { engine.triggerStretch(now: now) }
+            let frame = engine.nextStep(now: now)
+            try check(registered.contains(frame.sprite), "sprite is missing from registry: \(frame.sprite)")
+            try check(frame.duration > 0, "invalid frame duration for \(frame.sprite)")
+            now.addTimeInterval(frame.duration)
+        }
+    }
+}
+
 @main
 private enum RunTests {
     static func main() {
@@ -430,7 +463,8 @@ private enum RunTests {
             ("manual mode preserves CPU history", testManualModePreservesCPUHistory),
             ("isSleeping state", testIsSleeping),
             ("smooth transition after interaction", testSmoothTransitionAfterInteraction),
-            ("blink and wag variants", testBlinkAndWagVariants)
+            ("blink and wag variants", testBlinkAndWagVariants),
+            ("random sprites are registered", testRandomSpritesAreRegistered)
         ]
         do {
             for (name, test) in tests {

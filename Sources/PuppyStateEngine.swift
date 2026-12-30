@@ -69,9 +69,21 @@ final class PuppyStateEngine {
     private var isInteractionActive = false
     private var strideIndex: Int = 0
     private var napBreathPhase: Int = 0
+    private struct EngineRandom: RandomNumberGenerator {
+        var source: any RandomNumberGenerator
 
-    init(mode: PuppyMode = .autoCPU, now: Date = Date()) {
+        mutating func next() -> UInt64 { source.next() }
+    }
+
+    private var random: EngineRandom
+
+    init(
+        mode: PuppyMode = .autoCPU,
+        now: Date = Date(),
+        random: any RandomNumberGenerator = SystemRandomNumberGenerator()
+    ) {
         self.mode = mode
+        self.random = EngineRandom(source: random)
         self.idleBeganAt = now
         self.sleepBeganAt = now
     }
@@ -532,7 +544,7 @@ final class PuppyStateEngine {
             return beginSleepSequence(now: now)
         }
         if currentSpriteName != "sit_idle" {
-            return AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.8...3.4))
+            return AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.8...3.4, using: &random))
         }
         return pickRandomMicroAction(allowSideTurn: allowSideTurn)
     }
@@ -540,7 +552,7 @@ final class PuppyStateEngine {
     private func beginSleepSequence(now: Date) -> AnimStep {
         autoPhase = .sleeping
         sleepBeganAt = now
-        sleepDurationTarget = TimeInterval.random(in: Timing.sleepDurationRange)
+        sleepDurationTarget = TimeInterval.random(in: Timing.sleepDurationRange, using: &random)
         napBreathPhase = 0
         let steps = transitionSteps(from: currentPosture(), to: .sleeping)
         return startSequence(steps) { nextNapBreathStep() }
@@ -578,17 +590,17 @@ final class PuppyStateEngine {
         static let frontOnly: [IdleMicroAction] = [.blink, .wag, .headTilt, .groom, .yawn, .smile]
         static let all: [IdleMicroAction] = frontOnly + [.sideGlance, .shortStroll]
 
-        func steps() -> [AnimStep] {
+        func steps(using random: inout EngineRandom) -> [AnimStep] {
             switch self {
             case .blink:
-                let roll = Int.random(in: 0..<100)
+                let roll = Int.random(in: 0..<100, using: &random)
                 if roll < 25 {
                     // Slow affectionate blink
                     return [
                         AnimStep(sprite: "sit_half_blink", duration: 0.10),
                         AnimStep(sprite: "sit_blink", duration: 0.42),
                         AnimStep(sprite: "sit_half_blink", duration: 0.12),
-                        AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.8...3.2))
+                        AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.8...3.2, using: &random))
                     ]
                 } else if roll < 45 {
                     // Double blink
@@ -600,17 +612,17 @@ final class PuppyStateEngine {
                         AnimStep(sprite: "sit_half_blink", duration: 0.05),
                         AnimStep(sprite: "sit_blink", duration: 0.10),
                         AnimStep(sprite: "sit_half_blink", duration: 0.05),
-                        AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.6...2.8))
+                        AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.6...2.8, using: &random))
                     ]
                 }
                 return [
                     AnimStep(sprite: "sit_half_blink", duration: 0.06),
                     AnimStep(sprite: "sit_blink", duration: 0.12),
                     AnimStep(sprite: "sit_half_blink", duration: 0.06),
-                    AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.6...3.0))
+                    AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.6...3.0, using: &random))
                 ]
             case .wag:
-                let count = Int.random(in: 2...4)
+                let count = Int.random(in: 2...4, using: &random)
                 var steps: [AnimStep] = []
                 for i in 0..<count {
                     let isLast = i == count - 1
@@ -619,7 +631,7 @@ final class PuppyStateEngine {
                         steps.append(AnimStep(sprite: "sit_idle", duration: 0.16))
                     }
                 }
-                steps.append(AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.6...2.4)))
+                steps.append(AnimStep(sprite: "sit_idle", duration: TimeInterval.random(in: 1.6...2.4, using: &random)))
                 return steps
             case .headTilt:
                 return [
@@ -683,11 +695,11 @@ final class PuppyStateEngine {
     private func pickRandomMicroAction(allowSideTurn: Bool) -> AnimStep {
         let candidates = allowSideTurn ? IdleMicroAction.all : IdleMicroAction.frontOnly
         let totalWeight = candidates.reduce(0) { $0 + $1.weight }
-        var remaining = Int.random(in: 0..<totalWeight)
+        var remaining = Int.random(in: 0..<totalWeight, using: &random)
         let selected = candidates.first { action in
             remaining -= action.weight
             return remaining < 0
         } ?? .blink
-        return startSequence(selected.steps()) { AnimStep(sprite: "sit_idle", duration: 2.0) }
+        return startSequence(selected.steps(using: &random)) { AnimStep(sprite: "sit_idle", duration: 2.0) }
     }
 }
