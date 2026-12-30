@@ -14,7 +14,7 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
 
     private var cpuTimer: Timer?
     private var animTimer: Timer?
-    private var lastCpuTitle: String?
+    private var lastCPUPercent: Int?
     private var isMenuOpen = false
     private var activity = WorkspaceActivity()
     private var storageRefreshTick = 0
@@ -29,6 +29,7 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
         _ = cpuMonitor.sampleUsage()
         startCpuTimer()
         advanceAndSchedule()
+        updateCpuTitle()
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -71,20 +72,18 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
 
     func handleSelectIconSize(_ size: PuppyIconSize) {
         prefs.iconSize = size
-        renderCurrentFrame()
-        // Icon dimensions only change here; avoid per-frame layout invalidation during animation.
-        statusItem.button?.invalidateIntrinsicContentSize()
+        updateIcon()
     }
 
     func handleToggleShowCPU() {
         prefs.showCPUText.toggle()
-        renderCurrentFrame()
+        updateCpuTitle()
         syncCpuTimerIfNeeded()
     }
 
     func handleToggleMonochrome() {
         prefs.isMonochrome.toggle()
-        renderCurrentFrame()
+        updateIcon()
     }
 
     func handleToggleLaunchAtLogin() {
@@ -171,9 +170,8 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
         guard let cpuUsage = cpuMonitor.sampleUsage() else { return }
         if engine.updateCPU(cpuUsage) {
             advanceAndSchedule()
-        } else if prefs.showCPUText {
-            renderCurrentFrame()
         }
+        updateCpuTitle()
         refreshOpenMenuMetricsIfNeeded()
     }
 
@@ -194,7 +192,7 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
         stopAnimTimer()
         guard !activity.isPaused else { return }
         let step = engine.nextStep()
-        renderCurrentFrame()
+        updateIcon()
 
         let timer = Timer(timeInterval: step.duration, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.advanceAndSchedule() }
@@ -205,35 +203,35 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    private func renderCurrentFrame() {
+    private func updateIcon() {
         guard let button = statusItem.button else { return }
-        button.image = MenuSpriteCache.shared.sprite(
+        let image = MenuSpriteCache.shared.sprite(
             engine.currentSpriteName,
             monochrome: prefs.isMonochrome,
             size: prefs.iconSize
         )
-        applyCpuTitle(to: button)
+        guard button.image !== image else { return }
+        let resized = button.image?.size != image.size
+        button.image = image
+        if resized { button.invalidateIntrinsicContentSize() }
     }
 
-    private func applyCpuTitle(to button: NSStatusBarButton) {
-        if prefs.showCPUText {
-            let cpuPercent = Int((engine.smoothedCPU * 100).rounded())
-            // Pad single digits with figure space (U+2007) so 0%–99% keeps identical width and never shifts Puppy.
-            let text = cpuPercent < 10 ? " \u{2007}\(cpuPercent)%" : " \(cpuPercent)%"
-            if text != lastCpuTitle {
-                let attrs: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-                ]
-                button.attributedTitle = NSAttributedString(string: text, attributes: attrs)
-                lastCpuTitle = text
-                // Only re-layout the status item when the rendered CPU text actually changes.
-                button.invalidateIntrinsicContentSize()
-            }
-        } else if lastCpuTitle != nil {
+    private func updateCpuTitle() {
+        guard let button = statusItem.button else { return }
+        let percent = prefs.showCPUText ? Int((engine.smoothedCPU * 100).rounded()) : nil
+        guard percent != lastCPUPercent else { return }
+        lastCPUPercent = percent
+
+        if let percent {
+            // Figure space keeps single digits aligned with double digits.
+            let text = percent < 10 ? " \u{2007}\(percent)%" : " \(percent)%"
+            button.attributedTitle = NSAttributedString(string: text, attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+            ])
+        } else {
             button.attributedTitle = NSAttributedString(string: "")
             button.title = ""
-            lastCpuTitle = nil
-            button.invalidateIntrinsicContentSize()
         }
+        button.invalidateIntrinsicContentSize()
     }
 }

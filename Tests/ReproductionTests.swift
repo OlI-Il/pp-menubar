@@ -267,6 +267,18 @@ private func testStrideDurationScalesWithCPU() throws {
     print("PASS stride duration scaling")
 }
 
+private func testManualModePreservesCPUHistory() throws {
+    let start = Date(timeIntervalSince1970: 5_500)
+    let engine = PuppyStateEngine(mode: .cozySit, now: start)
+    for second in 1...3 {
+        let changed = engine.updateCPU(0.45, now: start.addingTimeInterval(Double(second)))
+        try check(!changed, "manual sit should ignore CPU phase changes")
+    }
+
+    engine.setMode(.autoCPU, now: start.addingTimeInterval(3))
+    try check(engine.autoPhase == .running, "Auto lost the CPU history collected during manual sit")
+}
+
 private func testIsSleeping() throws {
     let t0 = Date(timeIntervalSince1970: 6_000)
 
@@ -415,6 +427,7 @@ private enum RunTests {
             ("smooth phase and mode transitions", testSmoothTransitions),
             ("groom 4-frame sequence", testGroomSequence),
             ("stride duration scales with CPU", testStrideDurationScalesWithCPU),
+            ("manual mode preserves CPU history", testManualModePreservesCPUHistory),
             ("isSleeping state", testIsSleeping),
             ("smooth transition after interaction", testSmoothTransitionAfterInteraction),
             ("blink and wag variants", testBlinkAndWagVariants)
