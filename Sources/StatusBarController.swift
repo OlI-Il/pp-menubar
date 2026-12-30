@@ -8,16 +8,13 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     private let engine: PuppyStateEngine
     private lazy var menuBuilder = PuppyMenuBuilder(actions: self)
 
-    private enum Timing {
-        static let storageRefreshIntervalTicks = 5
-    }
+    private let storageRefresh = MenuStorageRefresh()
 
     private var cpuTimer: Timer?
     private var animTimer: Timer?
     private var lastCPUPercent: Int?
     private var isMenuOpen = false
     private var activity = WorkspaceActivity()
-    private var storageRefreshTick = 0
 
     override init() {
         self.engine = PuppyStateEngine(mode: prefs.mode)
@@ -33,19 +30,20 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        let storage = StorageMonitor.readRootSnapshot()
-        menuBuilder.populate(menu, cpuUsage: engine.smoothedCPU, storage: storage, prefs: prefs)
+        menuBuilder.populate(menu, cpuUsage: engine.smoothedCPU, storage: storageRefresh.reading, prefs: prefs)
     }
 
     func menuWillOpen(_ menu: NSMenu) {
         isMenuOpen = true
-        storageRefreshTick = 0
+        storageRefresh.open { [weak self] reading in
+            self?.menuBuilder.updateStorage(reading, animated: true)
+        }
         syncCpuTimerIfNeeded()
     }
 
     func menuDidClose(_ menu: NSMenu) {
         isMenuOpen = false
-        storageRefreshTick = 0
+        storageRefresh.close()
         syncCpuTimerIfNeeded()
     }
 
@@ -176,25 +174,15 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
 
     private func sampleCpuTick() {
         defer { syncCpuTimerIfNeeded() }
+        storageRefresh.tick()
         guard let cpuUsage = cpuMonitor.sampleUsage() else { return }
         if engine.updateCPU(cpuUsage) {
             advanceAndSchedule()
         }
         updateCpuTitle()
-        refreshOpenMenuMetricsIfNeeded()
-    }
-
-    private func refreshOpenMenuMetricsIfNeeded() {
-        guard isMenuOpen else { return }
-        storageRefreshTick += 1
-        let storage: StorageSnapshot?
-        if storageRefreshTick >= Timing.storageRefreshIntervalTicks {
-            storageRefreshTick = 0
-            storage = StorageMonitor.readRootSnapshot()
-        } else {
-            storage = nil
+        if isMenuOpen {
+            menuBuilder.updateCPU(engine.smoothedCPU, animated: true)
         }
-        menuBuilder.updateMetrics(cpuUsage: engine.smoothedCPU, storage: storage, animated: true)
     }
 
     private func advanceAndSchedule() {
