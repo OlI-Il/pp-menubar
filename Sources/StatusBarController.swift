@@ -87,7 +87,16 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
     }
 
     func handleToggleLaunchAtLogin() {
-        LaunchAtLogin.toggle()
+        do {
+            try LaunchAtLogin.toggle()
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "无法更改开机自动启动设置"
+            alert.informativeText = error.localizedDescription
+            alert.addButton(withTitle: "好")
+            NSApp.activate()
+            alert.runModal()
+        }
     }
 
     func handleQuitApp() {

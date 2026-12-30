@@ -1,19 +1,20 @@
 import ServiceManagement
 
 enum LaunchAtLogin {
-    static var isEnabled: Bool {
-        SMAppService.mainApp.status == .enabled
-    }
+    static var status: SMAppService.Status { SMAppService.mainApp.status }
 
-    static func toggle() {
-        do {
-            if isEnabled {
-                try SMAppService.mainApp.unregister()
-            } else {
-                try SMAppService.mainApp.register()
+    static func toggle() throws {
+        let service = SMAppService.mainApp
+        switch service.status {
+        case .enabled:
+            try service.unregister()
+        case .requiresApproval:
+            SMAppService.openSystemSettingsLoginItems()
+        default:
+            try service.register()
+            if service.status == .requiresApproval {
+                SMAppService.openSystemSettingsLoginItems()
             }
-        } catch {
-            NSLog("PuppyMenuBar LaunchAtLogin error: %@", error.localizedDescription)
         }
     }
 }

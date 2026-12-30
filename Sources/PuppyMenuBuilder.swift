@@ -101,8 +101,14 @@ final class PuppyMenuBuilder: NSObject {
     }
 
     private func addSystemItems(to menu: NSMenu) {
-        let loginItem = makeItem("开机自动启动", action: #selector(onToggleLaunchAtLogin))
-        loginItem.state = LaunchAtLogin.isEnabled ? .on : .off
+        let status = LaunchAtLogin.status
+        let title = status == .requiresApproval ? "开机自动启动（需在系统设置中批准）" : "开机自动启动"
+        let loginItem = makeItem(title, action: #selector(onToggleLaunchAtLogin))
+        switch status {
+        case .enabled: loginItem.state = .on
+        case .requiresApproval: loginItem.state = .mixed
+        default: loginItem.state = .off
+        }
         menu.addItem(loginItem)
 
         menu.addItem(.separator())
