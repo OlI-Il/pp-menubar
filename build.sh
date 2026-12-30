@@ -19,7 +19,9 @@ mkdir -p "$MACOS_DIR" "$RES_DIR/Sprites" "$MODULE_CACHE"
 
 cp "$ROOT_DIR/Resources/Info.plist" "$CONTENTS/Info.plist"
 cp "$ROOT_DIR/Resources/AppIcon.icns" "$RES_DIR/AppIcon.icns"
-find "$ROOT_DIR/Resources/Sprites" -type f -name "*@2x.png" -exec cp {} "$RES_DIR/Sprites/" \;
+"$SWIFTC" -sdk "$SDK" -module-cache-path "$MODULE_CACHE" \
+    "$ROOT_DIR/Sources/SpriteAssets.swift" "$ROOT_DIR/Tools/StageSprites.swift" -o "$BUILD_DIR/stage-sprites"
+"$BUILD_DIR/stage-sprites" "$ROOT_DIR/Resources/Sprites" "$RES_DIR/Sprites"
 
 CLANG_MODULE_CACHE_PATH="$MODULE_CACHE" "$SWIFTC" \
     -sdk "$SDK" \
