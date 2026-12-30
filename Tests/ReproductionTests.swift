@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 
 private enum TestFailure: Error {
@@ -72,6 +73,28 @@ private func testSamplingFailureIsNotZeroLoad() throws {
     let result = monitor.sampleUsage()
     try check(result == nil, "sampling failure returned \(String(describing: result))")
     print("PASS sampling failure: result=\(String(describing: result))")
+}
+
+private func testHostSamplesReleaseSendRights() throws {
+    let host = mach_host_self()
+    defer { mach_port_deallocate(mach_task_self_, host) }
+
+    func sendReferences() throws -> mach_port_urefs_t {
+        var count: mach_port_urefs_t = 0
+        let result = mach_port_get_refs(mach_task_self_, host, mach_port_right_t(MACH_PORT_RIGHT_SEND), &count)
+        try check(result == KERN_SUCCESS, "could not read host send references: \(result)")
+        return count
+    }
+
+    let monitor = CpuMonitor()
+    let baseline = try sendReferences()
+    for batch in 1...5 {
+        for _ in 0..<1_000 {
+            try check(monitor.sampleUsage() != nil, "host CPU sample failed")
+        }
+        let current = try sendReferences()
+        try check(current == baseline, "host send references after batch \(batch): \(baseline) -> \(current)")
+    }
 }
 
 private func testSmoothTransitions() throws {
@@ -388,6 +411,7 @@ private enum RunTests {
             ("CPU change during interaction", testCPUChangeDoesNotInterruptInteraction),
             ("CPU tick rollback", testTickRollbackDoesNotReportFullLoad),
             ("CPU sampling failure", testSamplingFailureIsNotZeroLoad),
+            ("host samples release send rights", testHostSamplesReleaseSendRights),
             ("smooth phase and mode transitions", testSmoothTransitions),
             ("groom 4-frame sequence", testGroomSequence),
             ("stride duration scales with CPU", testStrideDurationScalesWithCPU),
