@@ -10,15 +10,13 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
 
     private enum Timing {
         static let storageRefreshIntervalTicks = 5
-        static let wakeStretchCooldownSeconds: TimeInterval = 3.0
     }
 
     private var cpuTimer: Timer?
     private var animTimer: Timer?
-    private var lastWakeStretchAt: Date = .distantPast
     private var lastCpuTitle: String?
     private var isMenuOpen = false
-    private var isScreenAsleep = false
+    private var activity = WorkspaceActivity()
     private var storageRefreshTick = 0
 
     override init() {
@@ -112,32 +110,27 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
 
     private func configureWakeObserver() {
         let center = NSWorkspace.shared.notificationCenter
-        center.addObserver(self, selector: #selector(onWorkspaceWake), name: NSWorkspace.didWakeNotification, object: nil)
-        center.addObserver(self, selector: #selector(onWorkspaceWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
-        center.addObserver(self, selector: #selector(onWorkspaceWake), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
-        center.addObserver(self, selector: #selector(onScreensDidSleep), name: NSWorkspace.screensDidSleepNotification, object: nil)
-        // Pause animation and CPU polling while locked even if displays stay awake.
-        center.addObserver(self, selector: #selector(onScreensDidSleep), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        for event in [
+            NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification,
+            NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification,
+            NSWorkspace.didWakeNotification
+        ] {
+            center.addObserver(self, selector: #selector(workspaceChanged(_:)), name: event, object: nil)
+        }
     }
 
-    @objc private func onScreensDidSleep() {
-        isScreenAsleep = true
-        stopCpuTimer()
-        stopAnimTimer()
-    }
-
-    @objc private func onWorkspaceWake() {
-        // Clear sleep flag and restore timers before cooldown guard so wake always resumes animation.
-        isScreenAsleep = false
-        if cpuTimer == nil { startCpuTimer() }
-        if animTimer == nil { advanceAndSchedule() }
-
-        let now = Date()
-        guard now.timeIntervalSince(lastWakeStretchAt) > Timing.wakeStretchCooldownSeconds else { return }
-        lastWakeStretchAt = now
-        engine.triggerStretch(now: now)
-        advanceAndSchedule()
-        syncCpuTimerIfNeeded()
+    @objc private func workspaceChanged(_ notification: Notification) {
+        switch activity.handle(notification.name, now: Date.timeIntervalSinceReferenceDate) {
+        case .none:
+            return
+        case .pause:
+            stopCpuTimer()
+            stopAnimTimer()
+        case .resume(let stretch):
+            if stretch { engine.triggerStretch() }
+            advanceAndSchedule()
+            syncCpuTimerIfNeeded()
+        }
     }
 
     private var cpuSampleInterval: TimeInterval {
@@ -156,12 +149,11 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
 
     private func startCpuTimer() {
         stopCpuTimer()
-        guard !isScreenAsleep else { return }
+        guard !activity.isPaused else { return }
         let interval = cpuSampleInterval
-        let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.sampleCpuTick()
-            }
+        // Both timers run on the main loop. A queued task could outlive a replaced timer.
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sampleCpuTick() }
         }
         timer.tolerance = interval > 1.0 ? 0.5 : 0.2
         cpuTimer = timer
@@ -200,14 +192,12 @@ final class StatusBarController: NSObject, NSMenuDelegate, PuppyMenuActions {
 
     private func advanceAndSchedule() {
         stopAnimTimer()
-        guard !isScreenAsleep else { return }
+        guard !activity.isPaused else { return }
         let step = engine.nextStep()
         renderCurrentFrame()
 
         let timer = Timer(timeInterval: step.duration, repeats: false) { [weak self] _ in
-            Task { @MainActor in
-                self?.advanceAndSchedule()
-            }
+            MainActor.assumeIsolated { self?.advanceAndSchedule() }
         }
         // Tighter tolerance keeps fast strides and transitions crisp; idle/nap stay wide to coalesce wakeups.
         timer.tolerance = step.duration <= 0.14 ? step.duration * 0.08 : step.duration * 0.3

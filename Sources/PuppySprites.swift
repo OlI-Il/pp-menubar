@@ -1,6 +1,7 @@
 import AppKit
 
 /// Preloads high-resolution @2x sprites and caches sized copies per icon preset.
+@MainActor
 final class MenuSpriteCache {
     static let shared = MenuSpriteCache()
 
