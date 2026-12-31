@@ -21,17 +21,19 @@ final class MenuSpriteCache {
         if let cached = sizedImages[key] {
             return cached
         }
-        let image = buildSizedImage(name: name, monochrome: monochrome, size: size)
+        guard let image = buildSizedImage(name: name, monochrome: monochrome, size: size) else {
+            return NSImage(size: size.pointSize)
+        }
         sizedImages[key] = image
         return image
     }
 
-    private func buildSizedImage(name: String, monochrome: Bool, size: PuppyIconSize) -> NSImage {
+    private func buildSizedImage(name: String, monochrome: Bool, size: PuppyIconSize) -> NSImage? {
         let lookupKey = monochrome ? "mono_\(name)" : name
         let resource = "\(lookupKey)@2x"
         guard let source = baseImages[lookupKey] ?? loadBaseImage(resourceName: resource),
               let copy = source.copy() as? NSImage else {
-            return NSImage(size: size.pointSize)
+            return nil
         }
         baseImages[lookupKey] = source
         copy.size = size.pointSize
