@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import os
 
 @main
@@ -17,12 +17,15 @@ enum MenuStorageRefreshTests {
             return read == 3 ? nil : fresh
         }
         var results: [StorageReading] = []
-        func pump(until ready: () -> Bool) {
+        func pump(in mode: RunLoop.Mode = .default, until ready: () -> Bool) {
             let deadline = Date().addingTimeInterval(5)
+            let timeout = Timer(fire: deadline, interval: 0, repeats: false) { _ in }
+            RunLoop.main.add(timeout, forMode: mode)
+            defer { timeout.invalidate() }
             while !ready(), Date() < deadline {
-                RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+                RunLoop.main.run(mode: mode, before: Date().addingTimeInterval(0.005))
             }
-            precondition(ready(), "timed out waiting for the storage reader")
+            precondition(ready(), "timed out waiting for the storage reader in \(mode.rawValue)")
         }
 
         refresh.close()
@@ -52,12 +55,12 @@ enum MenuStorageRefreshTests {
         for _ in 0..<5 { refresh.tick() }
         pump { started.withLock { $0 } == 4 }
         allowReturn.signal()
-        pump { results.last == .available(fresh) }
+        pump(in: .eventTracking) { results.last == .available(fresh) }
         precondition(results == [.available(fresh), .unavailable, .available(fresh)])
         refresh.close()
         for _ in 0..<10 { refresh.tick() }
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         precondition(started.withLock { $0 } == 4)
-        print("PASS storage refresh cadence, single request, closed menu, stale result, and failure recovery")
+        print("PASS storage refresh cadence, single request, closed menu, stale result, and failure recovery during menu tracking")
     }
 }
