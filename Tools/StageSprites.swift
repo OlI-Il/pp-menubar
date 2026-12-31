@@ -1,13 +1,29 @@
+import Darwin
 import Foundation
 import ImageIO
 
 @main
 enum StageSprites {
     static func main() {
+        let arguments = CommandLine.arguments
+        if arguments.count == 4, arguments[1] == "--publish" {
+            publish(arguments[2], to: arguments[3])
+            return
+        }
+
         do {
             try stage()
         } catch {
             FileHandle.standardError.write(Data(("Sprite staging failed: " + error.localizedDescription + "\n").utf8))
+            exit(1)
+        }
+    }
+
+    private static func publish(_ staged: String, to destination: String) {
+        guard renamex_np(staged, destination, UInt32(RENAME_EXCL)) == 0
+                || (errno == EEXIST && renamex_np(staged, destination, UInt32(RENAME_SWAP)) == 0) else {
+            let reason = String(cString: strerror(errno))
+            FileHandle.standardError.write(Data("Bundle publication failed: \(reason)\n".utf8))
             exit(1)
         }
     }
