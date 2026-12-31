@@ -1,6 +1,6 @@
 import Foundation
 
-struct StorageSnapshot: Equatable {
+struct StorageSnapshot: Equatable, Sendable {
     let usedRatio: Double
     let primaryText: String
     let secondaryText: String

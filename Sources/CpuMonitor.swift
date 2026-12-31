@@ -66,11 +66,14 @@ final class CpuMonitor {
     }
 
     private static func readHostTicks() -> [CPUTicks]? {
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
+
         var cpuCount: natural_t = 0
         var cpuInfo: processor_info_array_t?
         var infoCount: mach_msg_type_number_t = 0
         let result = host_processor_info(
-            mach_host_self(), PROCESSOR_CPU_LOAD_INFO,
+            host, PROCESSOR_CPU_LOAD_INFO,
             &cpuCount, &cpuInfo, &infoCount
         )
         guard result == KERN_SUCCESS, let info = cpuInfo else { return nil }
@@ -78,6 +81,7 @@ final class CpuMonitor {
             let size = vm_size_t(Int(infoCount) * MemoryLayout<integer_t>.stride)
             vm_deallocate(mach_task_self_, vm_address_t(bitPattern: info), size)
         }
+        guard cpuCount > 0, Int(infoCount) == Int(cpuCount) * Int(CPU_STATE_MAX) else { return nil }
 
         return (0..<Int(cpuCount)).map { index in
             let base = index * Int(CPU_STATE_MAX)

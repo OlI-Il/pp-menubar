@@ -12,7 +12,7 @@ final class MenuMetricsView: NSView {
     private let storageRow = MetricRowView(title: "存储")
 
     private var lastCPUPercent: Int = -1
-    private var lastStorage: StorageSnapshot?
+    private var lastStorage: StorageReading?
 
     override var intrinsicContentSize: NSSize {
         NSSize(width: Self.panelWidth, height: Self.panelHeight)
@@ -45,7 +45,7 @@ final class MenuMetricsView: NSView {
         storageRow.refreshColors()
     }
 
-    func update(cpuUsage: Double, storage: StorageSnapshot?, animated: Bool) {
+    func updateCPU(_ cpuUsage: Double, animated: Bool) {
         let clampedCPU = cpuUsage.unitClamped
         let cpuPercent = Int((clampedCPU * 100).rounded())
         if cpuPercent != lastCPUPercent || !animated {
@@ -58,15 +58,27 @@ final class MenuMetricsView: NSView {
                 animated: animated
             )
         }
+    }
 
-        if let storage, (storage != lastStorage || !animated) {
-            lastStorage = storage
+    func updateStorage(_ reading: StorageReading, animated: Bool) {
+        guard reading != lastStorage || !animated else { return }
+        lastStorage = reading
+        switch reading {
+        case .available(let storage):
             storageRow.update(
                 ratio: storage.usedRatio,
                 primaryText: storage.primaryText,
                 secondaryText: storage.secondaryText,
                 fillColor: Self.storageColor(for: storage.usedRatio),
                 animated: animated
+            )
+        case .loading, .unavailable:
+            storageRow.update(
+                ratio: 0,
+                primaryText: reading == .loading ? "读取中…" : "无法读取",
+                secondaryText: nil,
+                fillColor: .clear,
+                animated: false
             )
         }
     }

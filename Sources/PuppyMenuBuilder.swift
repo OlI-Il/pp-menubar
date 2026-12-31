@@ -25,11 +25,12 @@ final class PuppyMenuBuilder: NSObject {
         metricsItem.view = metricsView
     }
 
-    func populate(_ menu: NSMenu, cpuUsage: Double, storage: StorageSnapshot?, prefs: PuppyPreferencesStore) {
+    func populate(_ menu: NSMenu, cpuUsage: Double, storage: StorageReading, prefs: PuppyPreferencesStore) {
         menu.removeAllItems()
         menu.addItem(metricsItem)
         metricsView.layoutSubtreeIfNeeded()
-        metricsView.update(cpuUsage: cpuUsage, storage: storage, animated: false)
+        metricsView.updateCPU(cpuUsage, animated: false)
+        metricsView.updateStorage(storage, animated: false)
 
         menu.addItem(.separator())
         addModeAndActionsItems(to: menu, activeMode: prefs.mode)
@@ -39,8 +40,12 @@ final class PuppyMenuBuilder: NSObject {
         addSystemItems(to: menu)
     }
 
-    func updateMetrics(cpuUsage: Double, storage: StorageSnapshot?, animated: Bool) {
-        metricsView.update(cpuUsage: cpuUsage, storage: storage, animated: animated)
+    func updateCPU(_ cpuUsage: Double, animated: Bool) {
+        metricsView.updateCPU(cpuUsage, animated: animated)
+    }
+
+    func updateStorage(_ reading: StorageReading, animated: Bool) {
+        metricsView.updateStorage(reading, animated: animated)
     }
 
     private func addModeAndActionsItems(to menu: NSMenu, activeMode: PuppyMode) {
@@ -101,8 +106,14 @@ final class PuppyMenuBuilder: NSObject {
     }
 
     private func addSystemItems(to menu: NSMenu) {
-        let loginItem = makeItem("开机自动启动", action: #selector(onToggleLaunchAtLogin))
-        loginItem.state = LaunchAtLogin.isEnabled ? .on : .off
+        let status = LaunchAtLogin.status
+        let title = status == .requiresApproval ? "开机自动启动（需在系统设置中批准）" : "开机自动启动"
+        let loginItem = makeItem(title, action: #selector(onToggleLaunchAtLogin))
+        switch status {
+        case .enabled: loginItem.state = .on
+        case .requiresApproval: loginItem.state = .mixed
+        default: loginItem.state = .off
+        }
         menu.addItem(loginItem)
 
         menu.addItem(.separator())
